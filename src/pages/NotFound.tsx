@@ -1,26 +1,38 @@
+import { Wordmark } from "@/components/social";
+import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
+import { ArrowLeft } from "lucide-react";
+import { Link } from "react-router";
 
 export default function NotFound() {
   return (
-    <motion.div
+    <motion.main
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 0.5 }}
-      className="min-h-screen flex flex-col"
+      transition={{ duration: 0.4 }}
+      className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 text-center"
     >
-
-      
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col items-center justify-center">
-        <div className="max-w-5xl mx-auto relative px-4">
-          <div className="flex items-center justify-center min-h-[200px]">
-            <div className="text-center">
-              <h1 className="text-4xl font-bold text-gray-900 mb-4">404</h1>
-              <p className="text-lg text-gray-600">Page Not Found</p>
-            </div>
-          </div>
-        </div>
+      <div className="pointer-events-none absolute inset-0 scene-grid opacity-30 [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
+      <div className="relative">
+        <Wordmark />
+        <p className="mt-10 font-mono text-[10px] tracking-[0.24em] text-muted-foreground uppercase">
+          error 404 · profile not found
+        </p>
+        <h1 className="mt-4 text-5xl font-semibold tracking-[-0.04em] sm:text-7xl">
+          This page has{" "}
+          <span className="font-display italic text-primary">left the scene.</span>
+        </h1>
+        <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
+          Either the link is broken or someone deleted their profile in a
+          dramatic moment. It happens.
+        </p>
+        <Button asChild className="mt-7 gap-2 rounded-full px-6">
+          <Link to="/">
+            <ArrowLeft className="size-4" />
+            Back to the scene
+          </Link>
+        </Button>
       </div>
-    </motion.div>
+    </motion.main>
   );
 }

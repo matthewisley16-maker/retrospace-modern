@@ -16,6 +16,30 @@ export const roleValidator = v.union(
 );
 export type Role = Infer<typeof roleValidator>;
 
+// the scenes you can claim on your profile
+export const sceneValidator = v.union(
+  v.literal("emo"),
+  v.literal("scene"),
+  v.literal("goth"),
+  v.literal("punk"),
+  v.literal("popPunk"),
+  v.literal("metal"),
+  v.literal("indie"),
+  v.literal("cyber"),
+);
+export type Scene = Infer<typeof sceneValidator>;
+
+// profile accent colors (used for the avatar gradient + highlights)
+export const accentValidator = v.union(
+  v.literal("rose"),
+  v.literal("violet"),
+  v.literal("acid"),
+  v.literal("ice"),
+  v.literal("ember"),
+  v.literal("cyan"),
+);
+export type Accent = Infer<typeof accentValidator>;
+
 const schema = defineSchema(
   {
     // default auth tables using convex auth.
@@ -32,12 +56,57 @@ const schema = defineSchema(
       role: v.optional(roleValidator), // role of the user. do not remove
     }).index("email", ["email"]), // index for the email. do not remove or modify
 
-    // add other tables here
+    // one public profile per member
+    profiles: defineTable({
+      userId: v.optional(v.id("users")), // absent for seeded scene profiles
+      handle: v.string(),
+      displayName: v.string(),
+      headline: v.string(), // the mood line
+      bio: v.string(),
+      scene: sceneValidator,
+      accent: accentValidator,
+      songTitle: v.string(),
+      songArtist: v.string(),
+      isDemo: v.boolean(),
+      createdAt: v.number(),
+      lastActiveAt: v.number(),
+    })
+      .index("by_userId", ["userId"])
+      .index("by_handle", ["handle"]),
 
-    // tableName: defineTable({
-    //   ...
-    //   // table fields
-    // }).index("by_field", ["field"])
+    // a friendship record per direction; accepted records are created in pairs
+    friendships: defineTable({
+      fromProfileId: v.id("profiles"),
+      toProfileId: v.id("profiles"),
+      status: v.union(v.literal("pending"), v.literal("accepted")),
+      pinned: v.boolean(), // pinned by `from` into their Top 8
+      createdAt: v.number(),
+    })
+      .index("by_from", ["fromProfileId"])
+      .index("by_to", ["toProfileId"]),
+
+    // comments left on a profile wall
+    wallPosts: defineTable({
+      profileId: v.id("profiles"), // wall owner
+      authorProfileId: v.id("profiles"),
+      body: v.string(),
+      createdAt: v.number(),
+    }).index("by_profile", ["profileId", "createdAt"]),
+
+    // site-wide bulletin board posts
+    bulletins: defineTable({
+      authorProfileId: v.id("profiles"),
+      title: v.string(),
+      body: v.string(),
+      mood: v.string(),
+      createdAt: v.number(),
+    }).index("by_created", ["createdAt"]),
+
+    // tiny key/value table so seeded demo content is only inserted once
+    meta: defineTable({
+      key: v.string(),
+      value: v.number(),
+    }).index("by_key", ["key"])
   },
   {
     schemaValidation: false,
