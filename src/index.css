@@ -976,6 +976,9 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
     gap: 8px;
+    /* each card keeps its own height: without this, expanding one lesson
+       stretches every card in its row, so the closed boxes look opened too */
+    align-items: start;
   }
   .learn-lesson {
     margin-bottom: 0;
