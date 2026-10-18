@@ -22,6 +22,14 @@ export const SCENE_KEYS = [
   "jrock",
   "hipHop",
   "country",
+  "alt",
+  "preppy",
+  "y2k",
+  "egirl",
+  "mallgoth",
+  "cottagecore",
+  "darkAcademia",
+  "softgrunge",
 ] as const;
 
 export type SceneKey = (typeof SCENE_KEYS)[number];
@@ -44,4 +52,12 @@ export const SCENE_LABELS: Record<SceneKey, string> = {
   jrock: "j-rock",
   hipHop: "hip hop",
   country: "country",
+  alt: "alt",
+  preppy: "preppy",
+  y2k: "y2k",
+  egirl: "e-girl",
+  mallgoth: "mall goth",
+  cottagecore: "cottagecore",
+  darkAcademia: "dark academia",
+  softgrunge: "soft grunge",
 };

@@ -6,7 +6,8 @@ import { useMutation } from "convex/react";
 import { Suspense, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Box, Btn, Field, Notice, Select, TextInput } from "@/components/retro";
-import { MOOD_EMOTICONS, SCENE_CHOICES, sceneLabel } from "@/lib/format";
+import { ScenePicker } from "@/components/ScenePicker";
+import { MOOD_EMOTICONS } from "@/lib/format";
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 
@@ -137,16 +138,7 @@ function SignupInner() {
                   </div>
                   <div style={{ flex: "1 1 160px" }}>
                     <Field label="Your scene">
-                      <Select
-                        value={scene}
-                        onChange={(event) => setScene(event.target.value)}
-                      >
-                        {SCENE_CHOICES.map((choice) => (
-                          <option key={choice} value={choice}>
-                            {sceneLabel(choice)}
-                          </option>
-                        ))}
-                      </Select>
+                      <ScenePicker value={scene} onChange={setScene} />
                     </Field>
                   </div>
                 </div>

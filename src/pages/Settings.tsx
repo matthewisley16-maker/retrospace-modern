@@ -12,7 +12,8 @@ import {
   TextArea,
   TextInput,
 } from "@/components/retro";
-import { MOOD_EMOTICONS, SCENE_CHOICES, sceneLabel } from "@/lib/format";
+import { ScenePicker } from "@/components/ScenePicker";
+import { MOOD_EMOTICONS } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useSiteTheme } from "@/lib/siteTheme";
 import { useSubmit } from "@/lib/useSubmit";
@@ -287,16 +288,10 @@ export default function Settings() {
                   />
                 </Field>
                 <Field label="Scene">
-                  <Select
+                  <ScenePicker
                     value={form.scene}
-                    onChange={(event) => set("scene", event.target.value)}
-                  >
-                    {SCENE_CHOICES.map((choice) => (
-                      <option key={choice} value={choice}>
-                        {sceneLabel(choice)}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(key) => set("scene", key)}
+                  />
                 </Field>
               </div>
 

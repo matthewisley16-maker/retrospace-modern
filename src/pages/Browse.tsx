@@ -1,6 +1,7 @@
 import { api } from "@/convex/_generated/api";
 import { Box, BtnLink, Avatar, Empty, Loading, Select } from "@/components/retro";
-import { SCENE_CHOICES, sceneLabel, timeAgo } from "@/lib/format";
+import { ScenePicker } from "@/components/ScenePicker";
+import { sceneLabel, timeAgo } from "@/lib/format";
 import { useQuery } from "convex/react";
 import { Link } from "react-router";
 import { useState } from "react";
@@ -22,18 +23,13 @@ export default function Browse() {
             marginBottom: 6,
           }}
         >
-          <label className="retro-label" style={{ margin: 0 }}>
+          {/* not a <label>: the picker is a button group, and label activation
+              would re-toggle it right after a scene is chosen */}
+          <div className="retro-label" style={{ margin: 0 }}>
             Scene
             <br />
-            <Select value={scene} onChange={(event) => setScene(event.target.value)}>
-              <option value="all">everyone</option>
-              {SCENE_CHOICES.map((choice) => (
-                <option key={choice} value={choice}>
-                  {sceneLabel(choice)}
-                </option>
-              ))}
-            </Select>
-          </label>
+            <ScenePicker value={scene} onChange={setScene} allLabel="everyone" />
+          </div>
           <label className="retro-label" style={{ margin: 0 }}>
             Sort by
             <br />
