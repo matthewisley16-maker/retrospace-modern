@@ -359,7 +359,7 @@ export default function Friends() {
                     gap: 6,
                     alignItems: "center",
                     padding: "4px 0",
-                    borderBottom: "1px dotted #cccccc",
+                    borderBottom: "1px dotted var(--site-border, #cccccc)",
                   }}
                 >
                   <Avatar name={person.displayName} url={person.avatarUrl} size={34} />

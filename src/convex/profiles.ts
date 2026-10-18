@@ -25,6 +25,7 @@ import {
 import { resolvePlaylist, resolveProfileSong } from "./lib/music";
 import { removeBanner, saveBanner } from "./lib/profileAssets";
 import { SCENE_KEYS } from "../lib/scenes";
+import { isSiteThemeId } from "../lib/siteThemes";
 import {
   addLibraryTrack,
   clearProfileSongFor,
@@ -605,6 +606,25 @@ export const setPlayerControls = mutation({
       lastActiveAt: Date.now(),
     });
     return controls;
+  },
+});
+
+/**
+ * Remembers which GLOBAL website theme this member uses.
+ *
+ * Deliberately narrow: it writes one preference field and nothing else, so
+ * changing the website theme can never alter a member's own profile design
+ * (that lives in themeSettings / themeCss and is only written by saveTheme).
+ */
+export const setSiteTheme = mutation({
+  args: { themeId: v.string() },
+  handler: async (ctx, { themeId }) => {
+    const me = await requireProfile(ctx);
+    if (!isSiteThemeId(themeId)) {
+      throw new Error("That website theme does not exist.");
+    }
+    await ctx.db.patch(me._id, { siteTheme: themeId, lastActiveAt: Date.now() });
+    return themeId;
   },
 });
 

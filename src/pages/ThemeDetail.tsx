@@ -193,7 +193,7 @@ export default function ThemeDetail() {
                         width: 64,
                         height: 64,
                         objectFit: "cover",
-                        border: "1px solid #6699cc",
+                        border: "1px solid var(--site-border, #6699cc)",
                       }}
                     />
                   </a>

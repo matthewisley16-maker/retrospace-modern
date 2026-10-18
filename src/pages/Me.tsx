@@ -107,7 +107,7 @@ export default function Me() {
             <button
               type="button"
               className="retro-linkish"
-              style={{ color: "#ffffff", fontSize: 10 }}
+              style={{ color: "var(--site-title-text, #ffffff)", fontSize: 10 }}
               onClick={() => void markRead({})}
             >
               mark all read ({notifications.unread})
@@ -125,7 +125,7 @@ export default function Me() {
               key={item._id}
               style={{
                 padding: "3px 0",
-                borderBottom: "1px dotted #cccccc",
+                borderBottom: "1px dotted var(--site-border, #cccccc)",
                 fontWeight: item.readAt ? "normal" : "bold",
               }}
             >

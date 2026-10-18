@@ -59,6 +59,8 @@ export function useSession() {
     badges: badges ?? { notifications: 0, messages: 0, friendRequests: 0 },
     isAdmin: Boolean(whoAmI?.isAdmin),
     adminEmail: whoAmI?.email ?? null,
+    /** the account's saved GLOBAL website theme, or null when none was saved */
+    siteTheme: (profileRaw as { siteTheme?: string } | null | undefined)?.siteTheme ?? null,
     signIn,
     signOut,
   };

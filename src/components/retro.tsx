@@ -173,11 +173,9 @@ export function Notice({
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return (
-    <div style={{ padding: "10px 4px", color: "#666666", fontStyle: "italic" }}>
-      {children}
-    </div>
-  );
+  // `.retro-empty` takes its colour from the site theme, and is re-owned by the
+  // profile's own palette wherever it is rendered inside a member's page.
+  return <div className="retro-empty">{children}</div>;
 }
 
 export function Tabs({
@@ -208,9 +206,7 @@ export function Loading({ what = "page" }: { what?: string }) {
     <Box title="Loading">
       <div style={{ padding: 8 }}>
         Loading {what}… please wait.{" "}
-        <span style={{ color: "#666666" }}>
-          (56k modem noises)
-        </span>
+        <span className="retro-meta">(56k modem noises)</span>
       </div>
     </Box>
   );

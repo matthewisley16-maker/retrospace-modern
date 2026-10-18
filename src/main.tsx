@@ -40,6 +40,7 @@ const Learn = lazy(() => import("./pages/Learn.tsx"));
 const Moderation = lazy(() => import("./pages/Moderation.tsx"));
 const Admin = lazy(() => import("./pages/Admin.tsx"));
 const Settings = lazy(() => import("./pages/Settings.tsx"));
+const Appearance = lazy(() => import("./pages/Appearance.tsx"));
 const Me = lazy(() => import("./pages/Me.tsx"));
 const Profile = lazy(() => import("./pages/Profile.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
@@ -245,6 +246,7 @@ createRoot(document.getElementById("root")!).render(
                   </RequireUser>
                 }
               />
+              <Route path="/appearance" element={<Appearance />} />
               <Route
                 path="/settings"
                 element={

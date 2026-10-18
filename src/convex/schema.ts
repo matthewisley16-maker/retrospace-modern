@@ -153,6 +153,11 @@ const schema = defineSchema(
       themeCss: v.optional(v.string()),
       themeSettings: v.optional(themeSettingsValidator),
 
+      // the member's chosen GLOBAL WEBSITE theme id (see lib/siteThemes.ts).
+      // Only the shared interface follows this; the profile keeps its own
+      // themeSettings / themeCss, which this field never touches.
+      siteTheme: v.optional(v.string()),
+
       // hides the profile player without clearing the selected song
       profileSongHidden: v.optional(v.boolean()),
       // true: try to start the song as soon as the profile opens

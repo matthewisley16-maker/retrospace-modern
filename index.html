@@ -16,6 +16,21 @@
     // Apply the saved site appearance before anything paints (no wrong-theme flash).
     (function () {
       try {
+        var root = document.documentElement;
+        // the last applied theme's variables, so the first paint is already
+        // the right one (no flash of the wrong colours)
+        var cached = JSON.parse(localStorage.getItem("freeretro:site-theme-vars") || "null");
+        if (cached && cached.vars) {
+          for (var key in cached.vars) {
+            root.style.setProperty(key, cached.vars[key]);
+          }
+          if (cached.id) root.dataset.siteTheme = cached.id;
+          if (cached.dark) {
+            root.classList.add("dark");
+            root.style.colorScheme = "dark";
+          }
+          return;
+        }
         var chosen = localStorage.getItem("freeretro:site-theme");
         var wantsDark =
           chosen === "dark" ||
@@ -23,9 +38,9 @@
             window.matchMedia &&
             window.matchMedia("(prefers-color-scheme: dark)").matches);
         if (wantsDark) {
-          document.documentElement.classList.add("dark");
-          document.documentElement.dataset.siteTheme = "dark";
-          document.documentElement.style.colorScheme = "dark";
+          root.classList.add("dark");
+          root.dataset.siteTheme = "dark";
+          root.style.colorScheme = "dark";
         }
       } catch (error) {}
     })();

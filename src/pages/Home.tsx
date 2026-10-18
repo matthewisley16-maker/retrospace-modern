@@ -153,7 +153,7 @@ export default function Home() {
                         gap: 6,
                         alignItems: "flex-start",
                         padding: "3px 0",
-                        borderBottom: "1px dotted #cccccc",
+                        borderBottom: "1px dotted var(--site-border, #cccccc)",
                       }}
                     >
                       <Avatar name={item.who} url={item.avatarUrl} size={32} />
@@ -178,7 +178,7 @@ export default function Home() {
                 {bulletins.map((bulletin) => (
                   <div
                     key={bulletin._id}
-                    style={{ padding: "3px 0", borderBottom: "1px dotted #cccccc" }}
+                    style={{ padding: "3px 0", borderBottom: "1px dotted var(--site-border, #cccccc)" }}
                   >
                     <b>{bulletin.title}</b>{" "}
                     <span className="retro-meta">[{bulletin.mood}]</span>

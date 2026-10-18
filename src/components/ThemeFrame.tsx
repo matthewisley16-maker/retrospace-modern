@@ -53,8 +53,10 @@ export function ThemeFrame({
       style={{
         height,
         overflow: "hidden",
-        border: "1px solid #6699cc",
-        background: "#e5e5e5",
+        // the frame around a profile preview is site chrome, so it follows the
+        // viewer's theme; the page inside the iframe never does
+        border: "1px solid var(--site-border, #6699cc)",
+        background: "var(--site-surface-alt, #e5e5e5)",
         position: "relative",
       }}
     >

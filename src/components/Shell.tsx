@@ -1,5 +1,7 @@
+import { SiteThemeSync } from "@/components/SiteThemeSync";
 import { useSession } from "@/lib/session";
 import { useSiteTheme } from "@/lib/siteTheme";
+import { getSiteTheme } from "@/lib/siteThemes";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { useState, type ReactNode } from "react";
 import { Avatar, TextInput } from "@/components/retro";
@@ -22,11 +24,11 @@ const NAV = [
 
 export function Shell({ children }: { children: ReactNode }) {
   const { profile, badges, signOut, isAdmin } = useSession();
-  const { theme: siteTheme, setTheme: setSiteTheme } = useSiteTheme();
+  const { theme: siteTheme } = useSiteTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [term, setTerm] = useState("");
-  const dark = siteTheme === "dark";
+  const currentTheme = getSiteTheme(siteTheme);
 
   function handleSearch(event: React.FormEvent) {
     event.preventDefault();
@@ -40,6 +42,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      <SiteThemeSync />
       {/* hello bar */}
       <div className="shell-strip" style={{ fontSize: 10 }}>
         <div
@@ -134,16 +137,18 @@ export function Shell({ children }: { children: ReactNode }) {
                 Search
               </button>
             </form>
-            <button
-              type="button"
+            <NavLink
+              to="/appearance"
               className="retro-btn"
-              onClick={() => setSiteTheme(dark ? "light" : "dark")}
-              aria-pressed={dark}
-              title={dark ? "Switch to the light theme" : "Switch to the dark theme"}
-              aria-label={dark ? "Switch to the light theme" : "Switch to the dark theme"}
+              title={`Website theme: ${currentTheme.name} — open the theme gallery`}
             >
-              {dark ? "☀ light" : "☾ dark"}
-            </button>
+              <span
+                className="theme-swatch"
+                style={{ background: currentTheme.vars["--site-primary-bg"] }}
+                aria-hidden="true"
+              />
+              {currentTheme.name}
+            </NavLink>
             {profile ? (
               <Link
                 to={`/profile/${profile.handle}`}

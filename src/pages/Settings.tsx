@@ -16,6 +16,7 @@ import { ScenePicker } from "@/components/ScenePicker";
 import { MOOD_EMOTICONS } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useSiteTheme } from "@/lib/siteTheme";
+import { getSiteTheme } from "@/lib/siteThemes";
 import { useSubmit } from "@/lib/useSubmit";
 import { imageFileProblem, uploadToStorage } from "@/lib/upload";
 import { useMutation, useQuery } from "convex/react";
@@ -32,6 +33,15 @@ export default function Settings() {
   const unblock = useMutation(api.profiles.unblock);
   const deleteAccount = useMutation(api.profiles.deleteAccount);
   const { theme: siteTheme, setTheme: setSiteTheme } = useSiteTheme();
+  const saveSiteTheme = useMutation(api.profiles.setSiteTheme);
+  const currentSiteTheme = getSiteTheme(siteTheme);
+
+  /** Applies a global website theme here and remembers it on the account. */
+  function chooseSiteTheme(themeId: string) {
+    setSiteTheme(themeId);
+    if (!session.profile) return;
+    void saveSiteTheme({ themeId }).catch(() => undefined);
+  }
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
   const setAvatar = useMutation(api.profiles.setAvatarFromStorage);
   const setBanner = useMutation(api.profiles.setBannerFromStorage);
@@ -173,31 +183,47 @@ export default function Settings() {
 
       <Box title="Site appearance">
         <p style={{ marginTop: 0 }}>
-          How the site around your profile looks — navigation, boxes, forms,
+          How the website around your profile looks — navigation, boxes, forms,
           buttons and menus. Your profile page keeps its own colours, banner and
-          decorations exactly as you designed them.
+          decorations exactly as you designed them, and other members&apos; pages
+          never change.
+        </p>
+        <p style={{ marginTop: 0 }}>
+          Right now you are using{" "}
+          <b>
+            <span
+              className="theme-swatch"
+              style={{ background: currentSiteTheme.vars["--site-primary-bg"] }}
+              aria-hidden="true"
+            />
+            {currentSiteTheme.name}
+          </b>{" "}
+          <span className="retro-meta">({currentSiteTheme.category})</span>
         </p>
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
           <button
             type="button"
             className={`retro-btn ${siteTheme === "light" ? "retro-btn-primary" : ""}`}
             aria-pressed={siteTheme === "light"}
-            onClick={() => setSiteTheme("light")}
+            onClick={() => chooseSiteTheme("light")}
           >
-            ☀ Light theme
+            ☀ Classic Light
           </button>
           <button
             type="button"
             className={`retro-btn ${siteTheme === "dark" ? "retro-btn-primary" : ""}`}
             aria-pressed={siteTheme === "dark"}
-            onClick={() => setSiteTheme("dark")}
+            onClick={() => chooseSiteTheme("dark")}
           >
-            ☾ Dark theme
+            ☾ Retro Dark
           </button>
+          <BtnLink to="/appearance" small>
+            Browse all website themes
+          </BtnLink>
         </div>
         <p className="retro-meta" style={{ marginBottom: 0 }}>
-          Saved in this browser, so it survives refreshing and signing out.
-          Profiles are not affected.
+          Saved in this browser, and on your account when you are signed in, so it
+          follows you to other devices. Profile designs are not affected.
         </p>
       </Box>
 
@@ -467,7 +493,11 @@ export default function Settings() {
               <img
                 src={profile.bannerUrl}
                 alt="Your banner"
-                style={{ width: "100%", border: "1px solid #6699cc", marginBottom: 4 }}
+                style={{
+                  width: "100%",
+                  border: "1px solid var(--site-border, #6699cc)",
+                  marginBottom: 4,
+                }}
               />
             ) : (
               <div className="retro-meta">No banner yet.</div>

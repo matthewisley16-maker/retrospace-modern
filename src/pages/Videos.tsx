@@ -49,7 +49,7 @@ export default function Videos() {
           <Empty>No blog entries yet.</Empty>
         ) : (
           blogs.map((post) => (
-            <div key={post._id} style={{ padding: "4px 0", borderBottom: "1px dotted #cccccc" }}>
+            <div key={post._id} style={{ padding: "4px 0", borderBottom: "1px dotted var(--site-border, #cccccc)" }}>
               <Link to={`/blogs/${post._id}`}>
                 <b>{post.title}</b>
               </Link>
