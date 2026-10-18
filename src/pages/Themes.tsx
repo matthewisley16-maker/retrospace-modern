@@ -10,6 +10,7 @@ import {
   TextInput,
 } from "@/components/retro";
 import { ThemeFrame } from "@/components/ThemeFrame";
+import { ThemeStudio } from "@/components/ThemeStudio";
 import {
   THEME_CATEGORIES,
   buildThemeCss,
@@ -176,6 +177,8 @@ export default function Themes() {
           </BtnLink>
         </div>
       </div>
+
+      <ThemeStudio />
 
       <div className="retro-box">
         <div className="retro-box-title">
