@@ -52,10 +52,13 @@ export const privacyValidator = v.object({
 });
 
 export const profileSongValidator = v.object({
+  // the library track this selection points at (see lib/music.ts trackKey)
+  trackId: v.optional(v.string()),
   title: v.string(),
   artist: v.string(),
   url: v.optional(v.string()),
   storageId: v.optional(v.id("_storage")),
+  artworkUrl: v.optional(v.string()),
 });
 
 export const themeCategoryValidator = v.union(
@@ -132,10 +135,15 @@ const schema = defineSchema(
       playlist: v.optional(
         v.array(
           v.object({
+            // stable library id: `s:<storageId>` for uploads, `u:<link>` for
+            // linked audio. Older rows have none and are derived at read time.
+            id: v.optional(v.string()),
             title: v.string(),
             artist: v.string(),
             url: v.optional(v.string()),
             storageId: v.optional(v.id("_storage")),
+            // optional cover artwork for the profile player
+            artworkUrl: v.optional(v.string()),
           }),
         ),
       ),
@@ -144,6 +152,9 @@ const schema = defineSchema(
       themeId: v.optional(v.id("themes")),
       themeCss: v.optional(v.string()),
       themeSettings: v.optional(themeSettingsValidator),
+
+      // hides the profile player without clearing the selected song
+      profileSongHidden: v.optional(v.boolean()),
 
       profileViews: v.optional(v.number()),
       privacy: v.optional(privacyValidator),
