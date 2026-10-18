@@ -111,6 +111,106 @@ export const search = action({
   },
 });
 
+const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
+
+function stripTags(value: unknown): string {
+  return String(value ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function commonsFilePage(title: string): string {
+  return `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(
+    title.replace(/^File:/, "").replace(/ /g, "_"),
+  )}`;
+}
+
+/**
+ * Wikimedia Commons search. Needs no API key and no account: the file pages
+ * and their licence metadata are public, so every result can be credited
+ * properly (creator, licence, source page).
+ */
+export const searchCommons = action({
+  args: { term: v.string(), page: v.optional(v.number()) },
+  handler: async (ctx, { term, page }): Promise<ImageResult[]> => {
+    const me = await ctx.runQuery(internal.images.viewer, {});
+    if (!me) throw new Error("Sign in to search for images.");
+
+    const query = term.trim().slice(0, 80);
+    if (query.length < 2) throw new Error("Describe what you're looking for.");
+
+    await ctx.runMutation(internal.images.noteSearch, {
+      profileId: me._id,
+      term: query,
+    });
+
+    const offset = (Math.max(1, Math.floor(page ?? 1)) - 1) * 20;
+    const url =
+      `${COMMONS_API}?action=query&format=json&origin=*&generator=search` +
+      `&gsrsearch=${encodeURIComponent(`filetype:bitmap ${query}`)}` +
+      `&gsrlimit=20&gsroffset=${offset}&gsrnamespace=6` +
+      `&prop=imageinfo&iiprop=url|extmetadata|size&iiurlwidth=400`;
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "RetroSpace/1.0 (profile theme image search)",
+        },
+      });
+    } catch {
+      throw new Error(
+        "Could not reach Wikimedia Commons. Check your connection and try again.",
+      );
+    }
+    if (!response.ok) {
+      throw new Error(
+        `Wikimedia Commons answered with HTTP ${response.status}. Try again in a moment.`,
+      );
+    }
+
+    const payload = (await response.json()) as {
+      query?: { pages?: Record<string, unknown> };
+    };
+    const pages = Object.values(payload.query?.pages ?? {});
+
+    return pages
+      .map((raw): ImageResult | null => {
+        const entry = raw as {
+          title?: unknown;
+          imageinfo?: Record<string, unknown>[];
+        };
+        const info = (entry.imageinfo ?? [])[0];
+        if (!info) return null;
+        const meta = (info.extmetadata ?? {}) as Record<
+          string,
+          { value?: unknown }
+        >;
+        const title = stripTags(entry.title).replace(/^File:/, "");
+        const full = httpsOrEmpty(String(info.url ?? "").split("?")[0]);
+        const thumb = httpsOrEmpty(String(info.thumburl ?? "").split("?")[0]);
+        if (!full && !thumb) return null;
+        return {
+          id: String(info.descriptionurl ?? full ?? title).slice(0, 80),
+          title: title.slice(0, 140) || "Untitled",
+          thumbnail: thumb || full,
+          url: full || thumb,
+          creator: stripTags(meta.Artist?.value).slice(0, 80) || "unknown creator",
+          creatorUrl: "",
+          license: stripTags(meta.LicenseShortName?.value).slice(0, 40) || "check the file page",
+          licenseUrl: httpsOrEmpty(stripTags(meta.LicenseUrl?.value)),
+          source: "wikimedia commons",
+          sourceUrl: commonsFilePage(title),
+          width: typeof info.width === "number" ? info.width : null,
+          height: typeof info.height === "number" ? info.height : null,
+        };
+      })
+      .filter((entry): entry is ImageResult => entry !== null);
+  },
+});
+
 function googleConfig() {
   const key = process.env.GOOGLE_CSE_API_KEY;
   const cx = process.env.GOOGLE_CSE_ID;
@@ -127,12 +227,15 @@ export const providers = action({
     const google = googleConfig();
     return {
       openverse: true,
+      // keyless, real search — no API key or account needed
+      commons: true,
       google: google.configured,
       // Pinterest's API needs approved app access, so we link out instead of
       // pretending an unauthenticated search endpoint exists.
       pinterest: false,
       pinterestLinks: true,
       googleImagesLinks: true,
+      keyless: ["openverse", "commons"],
       requiredEnv: {
         google: ["GOOGLE_CSE_API_KEY", "GOOGLE_CSE_ID"],
         pinterest: ["PINTEREST_ACCESS_TOKEN (requires approved Pinterest API access)"],

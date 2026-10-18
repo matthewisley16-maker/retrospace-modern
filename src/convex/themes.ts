@@ -39,7 +39,9 @@ function assertCategory(value: string): ThemeCategory {
   return value as ThemeCategory;
 }
 
-async function ownerCard(ctx: ReadCtx, ownerId: Id<"profiles">) {
+/** The member who wrote a layout, or null for the site's own pre-built ones. */
+async function ownerCard(ctx: ReadCtx, ownerId: Id<"profiles"> | undefined) {
+  if (!ownerId) return null;
   const profile = await ctx.db.get(ownerId);
   return profile ? publicCard(profile) : null;
 }
@@ -59,6 +61,7 @@ function summarize(
     version: number;
     remixOfName?: string;
     remixOfCreator?: string;
+    curator?: string;
     createdAt: number;
     updatedAt: number;
     settings: ThemeSettings;
@@ -81,6 +84,7 @@ function summarize(
     version: theme.version,
     remixOfName: theme.remixOfName ?? null,
     remixOfCreator: theme.remixOfCreator ?? null,
+    curator: theme.curator ?? null,
     createdAt: theme.createdAt,
     updatedAt: theme.updatedAt,
     preview: {
@@ -301,8 +305,9 @@ export const create = mutation({
       const original = await ctx.db.get(args.remixOf);
       if (original) {
         remixOfName = original.name;
-        const creator = await ctx.db.get(original.ownerProfileId);
-        remixOfCreator = creator?.handle;
+        remixOfCreator = original.curator
+          ? original.curator
+          : (await ctx.db.get(original.ownerProfileId!))?.handle;
       }
     }
 
@@ -421,7 +426,10 @@ export const duplicate = mutation({
     const now = Date.now();
     const settings = normalizeSettings(theme.settings);
     const copyName = cleanLine(name ?? `${theme.name} (my copy)`, 60);
-    const creator = theme.ownerProfileId === me._id ? null : await ctx.db.get(theme.ownerProfileId);
+    const creator =
+      !theme.ownerProfileId || theme.ownerProfileId === me._id
+        ? null
+        : await ctx.db.get(theme.ownerProfileId);
     const newId = await ctx.db.insert("themes", {
       ownerProfileId: me._id,
       name: copyName,
@@ -437,7 +445,7 @@ export const duplicate = mutation({
       installCount: 0,
       remixOf: theme._id,
       remixOfName: theme.name,
-      remixOfCreator: creator?.handle,
+      remixOfCreator: creator?.handle ?? theme.curator,
       imageRefs: theme.imageRefs,
       version: 1,
       isDemo: false,
@@ -485,7 +493,9 @@ export const useTheme = mutation({
       });
       await ctx.db.patch(themeId, { installCount: theme.installCount + 1 });
     }
-    if (theme.ownerProfileId !== me._id) {
+    // the site's own pre-built layouts belong to no member, so there is
+    // nobody to notify
+    if (theme.ownerProfileId && theme.ownerProfileId !== me._id) {
       await notify(ctx, {
         profileId: theme.ownerProfileId,
         kind: "theme",

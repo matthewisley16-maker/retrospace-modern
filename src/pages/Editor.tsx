@@ -221,6 +221,7 @@ export default function Editor() {
   const assistant = useAction(api.ai.assistant);
   const searchImages = useAction(api.images.search);
   const searchGoogleImages = useAction(api.images.searchGoogle);
+  const searchCommonsImages = useAction(api.images.searchCommons);
   const imageProviders = useAction(api.images.providers);
   const checkUrl = useAction(api.images.checkUrl);
   const aiStatus = useAction(api.ai.status);
@@ -252,9 +253,9 @@ export default function Editor() {
     "background",
   );
   const [urlInput, setUrlInput] = useState("");
-  const [imageSource, setImageSource] = useState<"openverse" | "google" | "links">(
-    "openverse",
-  );
+  const [imageSource, setImageSource] = useState<
+    "openverse" | "commons" | "google" | "links"
+  >("openverse");
   const [providerInfo, setProviderInfo] = useState<{
     google: boolean;
     requiredEnv: { google: string[] };
@@ -440,7 +441,9 @@ export default function Editor() {
       const results =
         imageSource === "google"
           ? await searchGoogleImages({ term: imageTerm })
-          : await searchImages({ term: imageTerm });
+          : imageSource === "commons"
+            ? await searchCommonsImages({ term: imageTerm })
+            : await searchImages({ term: imageTerm });
       setImageResults(results as ImageResult[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image search failed.");
@@ -1736,9 +1739,11 @@ export default function Editor() {
         {panel === "images" ? (
           <>
             <div className="retro-meta" style={{ marginBottom: 4 }}>
-              Real image search: Openverse returns openly licensed pictures with
-              credit, and Google Images works when this deployment has API keys.
-              Pinterest and the wider web can be searched by link and imported.
+              Real image search with no key needed: Openverse and Wikimedia
+              Commons both return openly licensed pictures with the creator and
+              licence attached. Google Images works when this deployment has API
+              keys; Google and Pinterest can always be searched by link and
+              imported by URL or upload.
             </div>
             <div style={{ display: "flex", gap: 3, flexWrap: "wrap", marginBottom: 5 }}>
               <Btn
@@ -1747,6 +1752,13 @@ export default function Editor() {
                 onClick={() => setImageSource("openverse")}
               >
                 Openverse (licensed)
+              </Btn>
+              <Btn
+                small
+                variant={imageSource === "commons" ? "primary" : "default"}
+                onClick={() => setImageSource("commons")}
+              >
+                Wikimedia Commons (no key)
               </Btn>
               <Btn
                 small

@@ -308,7 +308,26 @@ const schema = defineSchema(
     /*  Themes / layouts                                                */
     /* ---------------------------------------------------------------- */
     themes: defineTable({
-      ownerProfileId: v.id("profiles"),
+      // Missing for the site's own pre-built layouts, which belong to no
+      // member account (see `curator`).
+      ownerProfileId: v.optional(v.id("profiles")),
+      // Set for the official starter layouts, e.g. "RetroSpace".
+      curator: v.optional(v.string()),
+      // Stable id so re-seeding the official collection updates in place.
+      houseKey: v.optional(v.string()),
+      // Full attribution for every picture the layout uses.
+      imageCredits: v.optional(
+        v.array(
+          v.object({
+            url: v.string(),
+            title: v.string(),
+            creator: v.string(),
+            license: v.string(),
+            licenseUrl: v.string(),
+            sourceUrl: v.string(),
+          }),
+        ),
+      ),
       name: v.string(),
       description: v.string(),
       category: themeCategoryValidator,

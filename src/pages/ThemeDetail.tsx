@@ -75,6 +75,12 @@ export default function ThemeDetail() {
             {theme.category} · v{theme.version} · updated {timeAgo(theme.updatedAt)} ·{" "}
             {theme.installCount} profile{theme.installCount === 1 ? "" : "s"} using it
           </p>
+          {theme.curator ? (
+            <p className="retro-meta" style={{ margin: 0 }}>
+              official starter layout published by <b>{theme.curator}</b> — no
+              member account owns it
+            </p>
+          ) : null}
         </div>
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
           <Btn
@@ -185,9 +191,54 @@ export default function ThemeDetail() {
                   </a>
                 ))}
               </div>
+              {theme.imageCredits && theme.imageCredits.length > 0 ? (
+                <table className="retro-table" style={{ marginTop: 5 }}>
+                  <thead>
+                    <tr>
+                      <th>Picture</th>
+                      <th>Creator</th>
+                      <th>Licence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {theme.imageCredits.map((credit) => (
+                      <tr key={credit.url}>
+                        <td>
+                          {credit.sourceUrl ? (
+                            <a
+                              href={credit.sourceUrl}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                            >
+                              {credit.title}
+                            </a>
+                          ) : (
+                            credit.title
+                          )}
+                        </td>
+                        <td>{credit.creator}</td>
+                        <td>
+                          {credit.licenseUrl ? (
+                            <a
+                              href={credit.licenseUrl}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                            >
+                              {credit.license}
+                            </a>
+                          ) : (
+                            credit.license
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
               <p className="retro-meta" style={{ marginBottom: 0 }}>
-                Chosen by the creator. Check the licence at each source before
-                reusing a picture, and credit the creator where required.
+                {theme.imageCredits && theme.imageCredits.length > 0
+                  ? "Credit is listed above — keep it when you reuse the layout, and check the source page before reusing a picture elsewhere."
+                  : "Chosen by the creator. Check the licence at each source before reusing a picture, and credit the creator where required."}
               </p>
             </Box>
           ) : null}

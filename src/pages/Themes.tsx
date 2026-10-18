@@ -42,6 +42,8 @@ type ThemeSummary = {
     displayName: string;
     avatarUrl?: string;
   } | null;
+  /** Set on the site's own pre-built layouts, which no member owns. */
+  curator: string | null;
   liked?: boolean;
   favorited?: boolean;
 };
@@ -86,11 +88,20 @@ function ThemeCard({
           preview above is a sample profile, not a real member
         </div>
         <div className="retro-meta">
-          by{" "}
           {theme.owner ? (
-            <Link to={`/profile/${theme.owner.handle}`}>{theme.owner.displayName}</Link>
+            <>
+              by{" "}
+              <Link to={`/profile/${theme.owner.handle}`}>
+                {theme.owner.displayName}
+              </Link>
+            </>
+          ) : theme.curator ? (
+            <>
+              <b>{theme.curator}</b> official starter layout — not built by any
+              member
+            </>
           ) : (
-            "deleted member"
+            "by a deleted member"
           )}{" "}
           · v{theme.version} · updated {timeAgo(theme.updatedAt)}
         </div>
