@@ -19,11 +19,10 @@ export default function Home() {
   const activity = useQuery(api.friends.activity);
   const recommendations = useQuery(api.profiles.recommendations);
   const bulletins = useQuery(api.interactions.bulletins, { limit: 5 });
-  const themes = useQuery(api.themes.gallery, {
-    sort: "popular",
-    source: "community",
-    limit: 3,
-  });
+  // the box lists member layouts only: the site's own starter layouts carry a
+  // curator, so they are filtered out here instead of asking the server
+  const themes = useQuery(api.themes.gallery, { sort: "popular", limit: 9 });
+  const communityLayouts = (themes ?? []).filter((theme) => !theme.curator).slice(0, 3);
   const groups = useQuery(api.content.groups, {});
   const events = useQuery(api.content.events);
 
@@ -278,16 +277,16 @@ export default function Home() {
           <Box title="Community layouts" right={<Link to="/themes">all layouts</Link>}>
             {themes === undefined ? (
               <Loading what="layouts" />
-            ) : themes.length === 0 ? (
+            ) : communityLayouts.length === 0 ? (
               <Empty>
-                No layouts published yet.{" "}
+                No member layouts published yet.{" "}
                 <Link to="/editor">Make the first one</Link>.
               </Empty>
             ) : (
               <div style={{ display: "grid", gap: 6, gridTemplateColumns: "minmax(0, 1fr)" }}>
                 {/* one explicit, shrinkable column: a wide preview can never
                     widen this sidebar or push the homepage off screen */}
-                {themes.map((theme) => (
+                {communityLayouts.map((theme) => (
                   <div key={theme._id} style={{ minWidth: 0 }}>
                     <ThemeFrame
                       settings={normalizeSettings(theme.preview as never)}

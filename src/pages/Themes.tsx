@@ -20,7 +20,7 @@ import { timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
 import { useMutation, useQuery } from "convex/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 type ThemeSummary = {
@@ -156,9 +156,34 @@ export default function Themes() {
   // the search box follows ?q= until the member types their own words
   const [termDraft, setTermDraft] = useState<string | null>(null);
   const term = termDraft ?? params.get("q") ?? "";
-  const themes = useQuery(api.themes.gallery, { category, sort, term, source, limit: 24 });
+  const themes = useQuery(api.themes.gallery, { category, sort, term, limit: 60 });
   const counts = useQuery(api.themes.categories);
-  const sourceCounts = useQuery(api.themes.sources);
+  // The two shelves are told apart by the `curator` field every published
+  // layout already carries, so the split is computed here rather than asking
+  // the server for a new argument — the gallery keeps working on a deployment
+  // that predates the filter.
+  const catalogue = useQuery(api.themes.gallery, {
+    category: "all",
+    sort: "new",
+    term: "",
+    limit: 60,
+  });
+  const sourceCounts = useMemo(() => {
+    const rows = catalogue ?? [];
+    return {
+      all: rows.length,
+      community: rows.filter((row) => !row.curator).length,
+      site: rows.filter((row) => row.curator).length,
+    };
+  }, [catalogue]);
+  const visible = useMemo(
+    () =>
+      (themes ?? []).filter(
+        (theme) =>
+          source === "all" || (theme.curator ? "site" : "community") === source,
+      ),
+    [themes, source],
+  );
   const sourceLabel = LAYOUT_SOURCES.find((option) => option.id === source)?.label;
   const toggleLike = useMutation(api.themes.toggleLike);
   const toggleFavorite = useMutation(api.themes.toggleFavorite);
@@ -170,7 +195,7 @@ export default function Themes() {
         <div>
           <h1>Layout gallery</h1>
           <p className="retro-meta" style={{ margin: 0 }}>
-            {themes ? `${themes.length} layouts` : "loading"}
+            {themes ? `${visible.length} layouts` : "loading"}
             {source !== "all" ? ` · ${sourceLabel?.toLowerCase()}` : ""} · install
             any of them, then make it yours. Credit stays with the creator.
           </p>
@@ -251,7 +276,7 @@ export default function Themes() {
 
       {themes === undefined ? (
         <Loading what="layouts" />
-      ) : themes.length === 0 ? (
+      ) : visible.length === 0 ? (
         <Empty>
           Nothing matched. Try “all categories” or “all layouts”, or{" "}
           <Link to="/editor">make the first one</Link>.
@@ -261,8 +286,8 @@ export default function Themes() {
           {sort === "staff" || sort === "trending" ? (
             <div className="retro-staff-row">
               <b>Editor's picks:</b>{" "}
-              {themes.filter((theme) => theme.staffPick).length > 0
-                ? themes
+              {visible.filter((theme) => theme.staffPick).length > 0
+                ? visible
                     .filter((theme) => theme.staffPick)
                     .slice(0, 3)
                     .map((theme, index) => (
@@ -275,7 +300,7 @@ export default function Themes() {
             </div>
           ) : null}
           <div className="retro-grid-3">
-            {themes.map((theme) => (
+            {visible.map((theme) => (
               <ThemeCard
                 key={theme._id}
                 theme={theme as ThemeSummary}

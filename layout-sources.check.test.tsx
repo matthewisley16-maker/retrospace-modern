@@ -1,8 +1,11 @@
 /**
  * The layout gallery (`/themes`) keeps the site's own starter layouts and the
  * layouts members publish on two clear shelves of the same page:
- * "All layouts", "Community made" and "Site made". Picking a shelf asks the
- * server for that source only and the cards follow.
+ * "All layouts", "Community made" and "Site made".
+ *
+ * The split rides on the `curator` field every published layout already
+ * carries, so the page must never send a filter argument the deployed backend
+ * does not know — that mismatch is what took the page down.
  */
 import { JSDOM } from "jsdom";
 
@@ -79,10 +82,7 @@ mock.module("convex/react", () => ({
     const name = getFunctionName(ref as never);
     if (name === "themes:gallery") {
       galleryArgs.push(args ?? {});
-      const source = (args?.source as string) ?? "all";
-      return ROWS.filter(
-        (row) => source === "all" || Boolean(row.curator) === (source === "site"),
-      );
+      return ROWS;
     }
     if (name === "themes:categories") {
       return [
@@ -90,7 +90,6 @@ mock.module("convex/react", () => ({
         { category: "classic", count: 1 },
       ];
     }
-    if (name === "themes:sources") return { all: 2, community: 1, site: 1 };
     return undefined;
   },
   useMutation: () => async () => null,
@@ -142,7 +141,7 @@ test("community layouts and site layouts are separate categories on one page", (
   expect(all).toBeTruthy();
   expect(community).toBeTruthy();
   expect(site).toBeTruthy();
-  // counts come from the catalogue, not from the current query's page
+  // counts come from the catalogue, not from the filtered page
   expect(community?.textContent).toContain("1");
   expect(site?.textContent).toContain("1");
   expect(container.textContent).toContain("Midnight Member Layout");
@@ -152,8 +151,6 @@ test("community layouts and site layouts are separate categories on one page", (
     site!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
   });
 
-  // the server was asked for the site shelf, and only site layouts are shown
-  expect(galleryArgs.at(-1)?.source).toBe("site");
   expect(container.textContent).toContain("RetroSpace Starter");
   expect(container.textContent).not.toContain("Midnight Member Layout");
   expect(site?.getAttribute("aria-pressed")).toBe("true");
@@ -162,15 +159,18 @@ test("community layouts and site layouts are separate categories on one page", (
     community!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
   });
 
-  expect(galleryArgs.at(-1)?.source).toBe("community");
   expect(container.textContent).toContain("Midnight Member Layout");
   expect(container.textContent).not.toContain("RetroSpace Starter");
 
-  // back to the whole catalogue
   act(() => {
     all!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
   });
-  expect(galleryArgs.at(-1)?.source).toBe("all");
   expect(container.textContent).toContain("Midnight Member Layout");
   expect(container.textContent).toContain("RetroSpace Starter");
+
+  // no filter the deployed backend does not understand is ever sent: the split
+  // is derived from `curator` on the client
+  for (const args of galleryArgs) {
+    expect(Object.keys(args).sort()).toEqual(["category", "limit", "sort", "term"]);
+  }
 });
