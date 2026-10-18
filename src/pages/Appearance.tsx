@@ -234,7 +234,8 @@ function ThemePreview({ theme, large }: { theme: SiteTheme; large?: boolean }) {
         border: `1px solid ${v["--site-border"]}`,
         padding: pad,
         overflow: "hidden",
-        fontFamily: "Verdana, Geneva, sans-serif",
+        // the theme's own body font, so a typographic theme previews as typed
+        fontFamily: v["--site-font"] ?? "Verdana, Geneva, sans-serif",
       }}
     >
       {/* masthead */}

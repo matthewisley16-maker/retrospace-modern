@@ -44,6 +44,102 @@ const {
 } = themes;
 const siteTheme = await import("@/lib/siteTheme");
 const themeCore = await import("@/convex/lib/themeCore");
+const { createHash } = await import("node:crypto");
+const { SITE_BODY_FONT } = themes;
+
+/**
+ * Fingerprint of a theme's whole definition *and* its expanded token map —
+ * every colour, gradient, texture, radius, shadow and derived token.
+ *
+ * `--site-font` is the one key added after these hashes were taken; it is
+ * dropped here because a theme that still renders in the original body font is
+ * unchanged visually (asserted separately below). The 26 entries below were the
+ * entire catalogue before the Scene / Internet / Music / Dreamy collections
+ * existed, so this is the guard that says they were preserved exactly.
+ */
+function themeFingerprint(entry: (typeof SITE_THEMES)[number]): string {
+  const vars = { ...entry.vars };
+  delete vars["--site-font"];
+  return createHash("sha256")
+    .update(JSON.stringify({ ...entry, vars }))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+const ORIGINAL_THEMES: Record<string, string> = {
+  light: "e0c684f445239ac0",
+  dark: "5e9a7c262b94a3e3",
+  "classic-myspace": "f0d3206f562085bd",
+  "digital-nostalgia": "ad96c590d8297b76",
+  "y2k-chrome": "e6d27dcf542caa93",
+  "retro-arcade": "18835c8140b17d16",
+  vaporwave: "04cf2aa2e96dca56",
+  cyberpunk: "5ac928a448d0c4a3",
+  "midnight-blue": "58b497947e629051",
+  aurora: "3627cf31648977e8",
+  "cyber-glass": "2d514b5a0b968c8b",
+  "soft-pastel": "970c51c2ad440846",
+  sakura: "5f71514aff9ba697",
+  bubblegum: "0b3ca930642012f4",
+  "cloud-white": "a1a80f2957d042d8",
+  "winter-frost": "e9bd489d5d9764db",
+  ocean: "c73a52385e187769",
+  forest: "efca5ff1fa17d5b3",
+  "cozy-cafe": "37781f46c92e99e1",
+  steampunk: "ce8b915bd269f9e8",
+  gothic: "ff1e8d5e1d5b0508",
+  halloween: "fd2bc0a9dfdfa7ab",
+  "cherry-red": "e58f401330641c52",
+  minimal: "a727682e17dc8e18",
+  "dreamy-purple": "34e7b7a3efa127b8",
+  sunset: "24065ab13547833f",
+};
+
+/** The names the expansion asked for, in catalogue order. */
+const REQUESTED_THEMES: Array<[string, string]> = [
+  ["scenecore", "Scenecore"],
+  ["classic-scene", "Classic Scene Kid"],
+  ["emo-myspace", "Emo MySpace"],
+  ["pop-punk", "Pop-Punk"],
+  ["mall-goth", "Mall Goth"],
+  ["pastel-goth", "Pastel Goth"],
+  ["cyber-scene", "Cyber Scene"],
+  ["webcore", "Webcore"],
+  ["frutiger-aero", "Frutiger Aero"],
+  ["old-internet", "Old Internet"],
+  ["y2k-pop", "Y2K Pop"],
+  ["cyber-y2k", "Cyber Y2K"],
+  ["pixel-nostalgia", "Pixel Nostalgia"],
+  ["digital-glitch", "Digital Glitch"],
+  ["internet-angel", "Internet Angel"],
+  ["indie-sleaze", "Indie Sleaze"],
+  ["indie-grunge", "Indie Grunge"],
+  ["dream-pop", "Dream Pop"],
+  ["bedroom-pop", "Bedroom Pop"],
+  ["darkwave", "Darkwave"],
+  ["synthwave", "Synthwave"],
+  ["ravecore", "Ravecore"],
+  ["kawaii-internet", "Kawaii Internet"],
+  ["dreamcore", "Dreamcore"],
+  ["fairycore", "Fairycore"],
+  ["coquette", "Coquette"],
+  ["angelcore", "Angelcore"],
+  ["rainbow-pop", "Rainbow Pop"],
+  ["bubblegum-gloss", "Bubblegum Gloss"],
+  ["starry-night", "Starry Night"],
+];
+
+/** Themes that deliberately change the body font away from the original stack. */
+const FONTED_THEMES = [
+  "classic-scene",
+  "emo-myspace",
+  "webcore",
+  "old-internet",
+  "pixel-nostalgia",
+  "digital-glitch",
+  "indie-grunge",
+  "coquette",
+];
 
 /* ========================= 1. the catalogue ========================= */
 
@@ -64,6 +160,49 @@ test("light and dark are kept, and there are at least 20 more themes", () => {
     expect(entry.description.length).toBeGreaterThan(20);
     expect(SITE_THEME_CATEGORIES).toContain(entry.category);
   }
+});
+
+test("the expansion added the 30 requested themes", () => {
+  for (const [id, name] of REQUESTED_THEMES) {
+    const entry = SITE_THEMES.find((candidate) => candidate.id === id);
+    expect(entry?.name).toBe(name);
+    expect(entry?.description.length).toBeGreaterThan(20);
+    // a complete look, not a recolour: every new theme paints its own page
+    expect(Boolean(entry?.pageImage || entry?.texture)).toBe(true);
+  }
+  // the new aesthetics get their own filters in the gallery
+  for (const category of ["Scene", "Internet", "Music", "Dreamy"]) {
+    expect(SITE_THEME_CATEGORIES).toContain(category);
+    expect(SITE_THEMES.filter((entry) => entry.category === category).length).toBeGreaterThan(4);
+  }
+  console.log(
+    `NEW THEMES: ${REQUESTED_THEMES.length} ·`,
+    [...new Set(REQUESTED_THEMES.map(([, name]) => name))].join(", "),
+  );
+});
+
+test("every original theme is preserved exactly, token for token", () => {
+  const drifted: string[] = [];
+  for (const [id, hash] of Object.entries(ORIGINAL_THEMES)) {
+    const entry = SITE_THEMES.find((candidate) => candidate.id === id);
+    if (!entry || themeFingerprint(entry) !== hash) drifted.push(id);
+  }
+  if (drifted.length) console.log("CHANGED EXISTING THEMES:", drifted.join(", "));
+  expect(drifted).toEqual([]);
+  // and nothing was removed: all 26 are still here
+  expect(SITE_THEMES.length).toBeGreaterThanOrEqual(Object.keys(ORIGINAL_THEMES).length);
+
+  // the one token added later leaves every original theme looking identical: it
+  // asks for the very font stack the stylesheet already rendered in
+  for (const id of Object.keys(ORIGINAL_THEMES)) {
+    const entry = SITE_THEMES.find((candidate) => candidate.id === id);
+    expect(entry?.vars["--site-font"]).toBe(SITE_BODY_FONT);
+  }
+  // and a new theme really can ask for something else, so the token is wired up
+  const typed = SITE_THEMES.filter((entry) => entry.vars["--site-font"] !== SITE_BODY_FONT)
+    .map((entry) => entry.id)
+    .sort();
+  expect(typed).toEqual([...FONTED_THEMES].sort());
 });
 
 test("the themes are genuinely different from each other", () => {
@@ -88,6 +227,32 @@ test("every theme expands a complete token set", () => {
   // the light and dark fallbacks in the stylesheet cover the same key set
   expect(SITE_VAR_KEYS).toContain("--site-page-bg");
   expect(SITE_VAR_KEYS).toContain("--site-page-size");
+});
+
+test("every paint layer has a matching size, so pages paint as designed", () => {
+  const layers = themes.paintLayers;
+
+  // The original themes are untouched, quirks included (Vaporwave has one
+  // gradient and two tile sizes; Cyberpunk has two gradients and one size —
+  // CSS repeats/ignores extra sizes, so both keep the look they always had).
+  // A theme that asks for a pattern *over* its gradient must give each layer
+  // its own size, or the pattern would stretch the gradient over the page.
+  const layered = SITE_THEMES.filter((entry) => entry.textureOnTop);
+  expect(layered.length).toBeGreaterThanOrEqual(15);
+  const mismatched: string[] = [];
+  for (const entry of layered) {
+    const images = layers(entry.vars["--site-page-image"]);
+    const sizes = layers(entry.vars["--site-page-size"]);
+    if (sizes.length !== images.length) {
+      mismatched.push(
+        `${entry.id}: ${images.length} image layer(s), ${sizes.length} size(s)`,
+      );
+    }
+    // the last layer is the page gradient and it must cover, not tile
+    if (sizes[sizes.length - 1] !== "auto") mismatched.push(`${entry.id}: gradient is tiled`);
+  }
+  if (mismatched.length) console.log("MISALIGNED PAGE LAYERS:", mismatched.join("\n"));
+  expect(mismatched).toEqual([]);
 });
 
 test("text stays readable in every theme", () => {
@@ -200,6 +365,20 @@ test("no profile rule reads a global token", async () => {
   }
   if (offenders.length) console.log("PROFILE RULES USING TOKENS:", offenders.join(" | "));
   expect(offenders).toEqual([]);
+});
+
+test("typed themes dress the chrome's controls, never a profile's", async () => {
+  const css = await fs.readFile("src/index.css", "utf8");
+  // the site's form controls follow the theme's typeface...
+  expect(css).toContain(
+    "font-family: var(--site-font, Verdana, Geneva, Arial, sans-serif);",
+  );
+  // ...and a profile pins the stack its controls have always rendered in, with
+  // the same selector weight a member's own CSS uses, so it can still win
+  const pin = css.match(
+    /\.ms-profile input,[\s\S]{0,240}?font-family: ([^;]+);/,
+  );
+  expect(pin?.[1]).toBe("Verdana, Geneva, Arial, sans-serif");
 });
 
 test("shared widgets inside a profile are re-owned by the profile's palette", async () => {
