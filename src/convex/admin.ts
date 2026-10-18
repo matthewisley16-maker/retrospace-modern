@@ -1,5 +1,6 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { isAdminEmail } from "./lib/admins";
@@ -12,10 +13,31 @@ import { isAdminEmail } from "./lib/admins";
 
 type AdminUser = { _id: string; email?: string; name?: string };
 
+/**
+ * Who the caller is, if they are an admin — and never anything else.
+ *
+ * This runs on every page (the session hook asks for it), so it must not be
+ * able to throw. A session token is not guaranteed to name a live user row: a
+ * stale, half-signed-in or foreign token can carry a subject that `db.get`
+ * rejects outright. Failing the lookup here — the probe, not the data — simply
+ * means "not an admin"; the queries that actually read admin data go through
+ * `requireAdmin` below and still fail loudly if something is really wrong.
+ */
 async function adminOrNull(ctx: QueryCtx | MutationCtx): Promise<AdminUser | null> {
-  const userId = await getAuthUserId(ctx);
-  if (!userId) return null;
-  const user = await ctx.db.get(userId);
+  let userId: string | null = null;
+  try {
+    userId = await getAuthUserId(ctx);
+  } catch {
+    return null;
+  }
+  if (typeof userId !== "string" || !userId) return null;
+
+  let user: Doc<"users"> | null = null;
+  try {
+    user = await ctx.db.get(userId as Id<"users">);
+  } catch {
+    return null;
+  }
   if (!user) return null;
   return isAdminEmail(user.email)
     ? { _id: user._id as string, email: user.email, name: user.name }

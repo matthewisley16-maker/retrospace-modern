@@ -4,6 +4,10 @@ import {
   defaultSettings,
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
+// The profile's structural CSS as text: a sandboxed preview iframe cannot see
+// the app's stylesheet, so the same file the real pages load is handed to the
+// frame as well. One source of truth, so a preview cannot drift from the page.
+import profileFrameCss from "@/styles/profileFrame.css?raw";
 
 export type SampleData = {
   displayName: string;
@@ -370,7 +374,11 @@ export function sampleProfileBody(
       ? `<div>${picture}${player}${contact}</div><div>${rightColumn}${interests}</div>`
       : `<div style="display:flex;gap:8px;align-items:flex-start">${leftColumn}${rightColumnHtml}</div>`;
 
-  return `<div class="ms-profile" data-ms-part="background">
+  // `position: relative` matters: every decoration and the falling hearts are
+  // absolutely positioned, and without a positioned ancestor here they would
+  // resolve against the whole preview frame and pile up on top of the banner
+  // (the real profile board sets the same thing — see ProfileBoard.tsx).
+  return `<div class="ms-profile" data-ms-part="background" style="position:relative">
     <div class="ms-page-bg" data-ms-part="background">
       <div class="ms-profile-body" data-ms-part="text">
         ${hearts}${decorations}
@@ -443,6 +451,7 @@ export function sampleProfileHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Theme preview</title>
 <style>${BASE_FRAME_CSS}</style>
+<style>${profileFrameCss}</style>
 <style>${css}</style>
 </head>
 <body>

@@ -48,8 +48,9 @@ export function useSession() {
   const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
   const profileRaw = useQuery(api.profiles.current);
   const badges = useQuery(api.interactions.badges);
-  // the server owns the admin list; the browser only reads its own verdict
-  const whoAmI = useQuery(api.admin.whoAmI);
+  // the server owns the admin list; the browser only reads its own verdict.
+  // Skipped while signed out: there is no verdict to ask for yet.
+  const whoAmI = useQuery(api.admin.whoAmI, isAuthenticated ? {} : "skip");
   const { signIn, signOut } = useAuthActions();
 
   return {

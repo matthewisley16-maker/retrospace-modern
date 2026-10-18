@@ -16,6 +16,8 @@ import {
   useLocation,
 } from "react-router";
 import "./index.css";
+// the bones of a member's page, shared with the preview iframes (see the file)
+import "./styles/profileFrame.css";
 
 const Home = lazy(() => import("./pages/Home.tsx"));
 const Login = lazy(() => import("./pages/Login.tsx"));
