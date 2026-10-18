@@ -14,6 +14,7 @@ import {
   buildThemeCss,
   normalizeSettings,
   safeImageUrl,
+  safeLinkUrl,
   sanitizeScopedCss,
   type ThemeCategory,
   type ThemeSettings,
@@ -25,6 +26,43 @@ function cleanImageRefs(raw: string[] | undefined): string[] {
   for (const value of raw ?? []) {
     const url = safeImageUrl(value);
     if (url && !out.includes(url)) out.push(url);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+const imageCreditValidator = v.object({
+  url: v.string(),
+  title: v.string(),
+  creator: v.string(),
+  license: v.string(),
+  licenseUrl: v.string(),
+  sourceUrl: v.string(),
+});
+
+/** Attribution a member collected while picking pictures (search or link import). */
+function cleanImageCredits(
+  raw: { url: string; title: string; creator: string; license: string; licenseUrl: string; sourceUrl: string }[] | undefined,
+) {
+  const out: {
+    url: string;
+    title: string;
+    creator: string;
+    license: string;
+    licenseUrl: string;
+    sourceUrl: string;
+  }[] = [];
+  for (const credit of raw ?? []) {
+    const url = safeImageUrl(credit?.url);
+    if (!url) continue;
+    out.push({
+      url,
+      title: cleanLine(credit.title, 90),
+      creator: cleanLine(credit.creator, 90),
+      license: cleanLine(credit.license, 48),
+      licenseUrl: safeLinkUrl(credit.licenseUrl),
+      sourceUrl: safeLinkUrl(credit.sourceUrl),
+    });
     if (out.length >= 12) break;
   }
   return out;
@@ -290,6 +328,7 @@ export const create = mutation({
     publish: v.optional(v.boolean()),
     remixOf: v.optional(v.id("themes")),
     imageRefs: v.optional(v.array(v.string())),
+    imageCredits: v.optional(v.array(imageCreditValidator)),
   },
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
@@ -329,6 +368,7 @@ export const create = mutation({
       remixOfName,
       remixOfCreator,
       imageRefs: cleanImageRefs(args.imageRefs),
+      imageCredits: cleanImageCredits(args.imageCredits),
       version: 1,
       isDemo: false,
       createdAt: now,
@@ -358,6 +398,7 @@ export const update = mutation({
     publish: v.optional(v.boolean()),
     note: v.optional(v.string()),
     imageRefs: v.optional(v.array(v.string())),
+    imageCredits: v.optional(v.array(imageCreditValidator)),
   },
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
@@ -384,11 +425,12 @@ export const update = mutation({
       tags: args.tags !== undefined ? args.tags.slice(0, 6).map((tag) => cleanLine(tag, 20)) : theme.tags,
       settings,
       css,
-      published: args.publish ?? theme.published,
-      imageRefs:
-        args.imageRefs !== undefined
-          ? cleanImageRefs(args.imageRefs)
-          : theme.imageRefs,
+      published: args.publish ?? theme.published,      imageRefs:
+        args.imageRefs !== undefined ? cleanImageRefs(args.imageRefs) : theme.imageRefs,
+      imageCredits:
+        args.imageCredits !== undefined
+          ? cleanImageCredits(args.imageCredits)
+          : theme.imageCredits,
       version,
       updatedAt: now,
     });
@@ -446,6 +488,7 @@ export const duplicate = mutation({
       remixOf: theme._id,
       remixOfName: theme.name,
       remixOfCreator: creator?.handle ?? theme.curator,
+      imageCredits: theme.imageCredits,
       imageRefs: theme.imageRefs,
       version: 1,
       isDemo: false,

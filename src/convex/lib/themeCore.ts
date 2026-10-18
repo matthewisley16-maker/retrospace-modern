@@ -984,6 +984,27 @@ export function safeBackgroundValue(value: unknown): string {
   return safeImageUrl(trimmed);
 }
 
+/**
+ * A page link we are willing to store for credit: https, a real host, capped
+ * length. Unlike `safeImageUrl` this does NOT have to look like a picture,
+ * because credit links point at the page the picture came from (a Pinterest
+ * pin, a Commons file page, a Creative Commons licence deed).
+ */
+export function safeLinkUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim().slice(0, 600);
+  if (!trimmed) return "";
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return "";
+  }
+  if (url.protocol !== "https:") return "";
+  if (!url.hostname || url.hostname === "localhost") return "";
+  return url.toString();
+}
+
 export function safeImageUrl(value: unknown): string {
   if (typeof value !== "string") return "";
   const trimmed = value.trim().slice(0, 600);

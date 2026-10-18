@@ -2,6 +2,13 @@ import { v } from "convex/values";
 import { action, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { currentProfile, rateLimit } from "./lib/util";
+import {
+  clipBody,
+  isDirectImageUrl,
+  looksLikeImageResponse,
+  normaliseUrl,
+  pickPageImage,
+} from "./lib/linkImage";
 
 const OPENVERSE = "https://api.openverse.org/v1/images/";
 
@@ -34,6 +41,15 @@ export const noteSearch = internalMutation({
     await rateLimit(ctx, `image-search:${profileId}`, 60, 60 * 60 * 1000);
     await ctx.db.patch(profileId, { lastActiveAt: Date.now() });
     return term.slice(0, 80);
+  },
+});
+
+/** Same rate limit, used when a member imports a picture by pasting a link. */
+export const noteImport = internalMutation({
+  args: { profileId: v.id("profiles") },
+  handler: async (ctx, { profileId }) => {
+    await rateLimit(ctx, `link-import:${profileId}`, 60, 60 * 60 * 1000);
+    await ctx.db.patch(profileId, { lastActiveAt: Date.now() });
   },
 });
 
@@ -313,36 +329,151 @@ export const searchGoogle = action({
   },
 });
 
-/** Validates a pasted image URL before it is saved into a theme. */
-export const checkUrl = action({
+const BROWSER_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+  Accept: "text/html,image/avif,image/webp,image/*,*/*;q=0.8",
+};
+
+export type LinkResult = {
+  ok: boolean;
+  /** The picture URL to store in the theme (empty when nothing was found). */
+  url: string;
+  /** "image" = the link was the picture, "page" = it was the page showing it. */
+  via: "image" | "page" | "none";
+  /** The page the picture came from, for credit. */
+  sourceUrl: string;
+  title: string;
+  message: string;
+};
+
+const PAGE_HELP =
+  "That page did not give up a picture. Open the page, right-click the image and choose “Copy image address” (on a phone: long-press the image → Copy link), then paste that https://… link instead. Pinterest image links look like https://i.pinimg.com/736x/…jpg";
+
+/**
+ * Turns a pasted link into a picture URL.
+ *
+ * A direct image link is used as-is. A *page* link — a Pinterest pin, a blog
+ * post, a Tumblr post — is fetched and its picture is taken from the page
+ * metadata (Open Graph), which is exactly how those sites advertise the image.
+ * No API key and no Pinterest app review needed.
+ */
+export const resolveLink = action({
   args: { url: v.string() },
-  handler: async (ctx, { url }): Promise<{ ok: boolean; url: string; message: string }> => {
+  handler: async (ctx, { url }): Promise<LinkResult> => {
     const me = await ctx.runQuery(internal.images.viewer, {});
-    if (!me) throw new Error("Sign in first.");
-    const candidate = url.trim().slice(0, 600);
-    if (!candidate.startsWith("https://")) {
-      return { ok: false, url: "", message: "Image links must start with https://" };
-    }
-    try {
-      const response = await fetch(candidate, { method: "HEAD" });
-      const type = response.headers.get("content-type") ?? "";
-      if (!response.ok) {
-        return {
-          ok: false,
-          url: "",
-          message: `That link answered with HTTP ${response.status}.`,
-        };
-      }
-      if (type && !type.startsWith("image/")) {
-        return { ok: false, url: "", message: `That link is ${type}, not an image.` };
-      }
-      return { ok: true, url: candidate, message: "Image found." };
-    } catch {
+    if (!me) throw new Error("Sign in to add pictures.");
+
+    const candidate = normaliseUrl(url);
+    if (!candidate) {
       return {
         ok: false,
         url: "",
-        message: "Could not load that image. Check the link and try again.",
+        via: "none",
+        sourceUrl: "",
+        title: "",
+        message: "Image links must start with https://",
       };
     }
+    await ctx.runMutation(internal.images.noteImport, { profileId: me._id });
+
+    let response: Response;
+    try {
+      response = await fetch(candidate, {
+        method: "GET",
+        headers: BROWSER_HEADERS,
+        redirect: "follow",
+      });
+    } catch {
+      if (isDirectImageUrl(candidate)) {
+        return {
+          ok: true,
+          url: candidate,
+          via: "image",
+          sourceUrl: "",
+          title: "",
+          message:
+            "That host blocked our check, but the link looks like a picture — added it anyway. If the preview stays empty, the site does not allow hotlinking.",
+        };
+      }
+      return {
+        ok: false,
+        url: "",
+        via: "none",
+        sourceUrl: "",
+        title: "",
+        message: "Could not reach that link. Check it and try again.",
+      };
+    }
+
+    const type = response.headers.get("content-type") ?? "";
+    if (looksLikeImageResponse(type)) {
+      return {
+        ok: true,
+        url: candidate,
+        via: "image",
+        sourceUrl: "",
+        title: "",
+        message: "That link is the picture itself — added to your layout.",
+      };
+    }
+
+    if (!response.ok) {
+      if (isDirectImageUrl(candidate)) {
+        return {
+          ok: true,
+          url: candidate,
+          via: "image",
+          sourceUrl: "",
+          title: "",
+          message: `That host answered HTTP ${response.status} to our check, but the link looks like a picture — added it anyway.`,
+        };
+      }
+      return {
+        ok: false,
+        url: "",
+        via: "none",
+        sourceUrl: "",
+        title: "",
+        message: `That link answered with HTTP ${response.status}.`,
+      };
+    }
+
+    if (!/html/i.test(type)) {
+      return {
+        ok: false,
+        url: "",
+        via: "none",
+        sourceUrl: "",
+        title: "",
+        message: `That link is ${type || "not a picture"}, not an image.`,
+      };
+    }
+
+    const html = clipBody(await response.text());
+    const found = pickPageImage(html);
+    if (!found) {
+      return {
+        ok: false,
+        url: "",
+        via: "none",
+        sourceUrl: candidate,
+        title: "",
+        message: PAGE_HELP,
+      };
+    }
+    const pageTitle = html
+      .match(/<title[^>]*>([^<]{0,120})<\/title>/i)?.[1]
+      ?.replace(/\s+/g, " ")
+      .trim();
+    return {
+      ok: true,
+      url: found,
+      via: "page",
+      sourceUrl: candidate,
+      title: pageTitle ? pageTitle.slice(0, 90) : "",
+      message:
+        "That was a page link, so the picture it shows was used. The page is saved with your layout for credit — check the creator's terms before reusing it elsewhere.",
+    };
   },
 });

@@ -299,7 +299,7 @@ export default function Editor() {
   const searchGoogleImages = useAction(api.images.searchGoogle);
   const searchCommonsImages = useAction(api.images.searchCommons);
   const imageProviders = useAction(api.images.providers);
-  const checkUrl = useAction(api.images.checkUrl);
+  const resolveLink = useAction(api.images.resolveLink);
   const aiStatus = useAction(api.ai.status);
 
   const { busy, error, ok, run, setError, setOk } = useSubmit();
@@ -349,6 +349,19 @@ export default function Editor() {
   const [themeTags, setThemeTags] = useState("");
 
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  // pictures the member chose, with whatever the source told us about them —
+  // saved with the layout so the credit travels with it
+  const [mediaCredits, setMediaCredits] = useState<
+    {
+      url: string;
+      title: string;
+      creator: string;
+      license: string;
+      licenseUrl: string;
+      sourceUrl: string;
+    }[]
+  >([]);
 
   useEffect(() => {
     if (ready || profile === undefined) return;
@@ -514,16 +527,18 @@ export default function Editor() {
     }
   }
 
-  async function runImageSearch() {
+  async function runImageSearch(termOverride?: string) {
     setError(null);
     setImageResults(null);
+    const term = (termOverride ?? imageTerm).trim();
+    if (!term) return;
     try {
       const results =
         imageSource === "google"
-          ? await searchGoogleImages({ term: imageTerm })
+          ? await searchGoogleImages({ term })
           : imageSource === "commons"
-            ? await searchCommonsImages({ term: imageTerm })
-            : await searchImages({ term: imageTerm });
+            ? await searchCommonsImages({ term })
+            : await searchImages({ term });
       setImageResults(results as ImageResult[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image search failed.");
@@ -612,6 +627,7 @@ export default function Editor() {
           publish: false,
           note: "Saved as a draft",
           imageRefs,
+          imageCredits: mediaCredits,
         });
         setOk("Draft saved privately. Publish it when you're happy with it.");
         return;
@@ -628,12 +644,38 @@ export default function Editor() {
         settings: draft,
         publish: false,
         imageRefs,
+        imageCredits: mediaCredits,
       });
       navigate(`/editor?theme=${id}`);
     }, "Draft saved privately. Publish it when you're happy with it.");
   }
 
-  function applyImage(url: string, target: PictureTarget = imageTarget) {
+  function rememberCredit(credit: {
+    url: string;
+    title: string;
+    creator: string;
+    license: string;
+    licenseUrl: string;
+    sourceUrl: string;
+  }) {
+    setMediaCredits((current) =>
+      [credit, ...current.filter((row) => row.url !== credit.url)].slice(0, 12),
+    );
+  }
+
+  function applyImage(
+    url: string,
+    target: PictureTarget = imageTarget,
+    credit?: {
+      url: string;
+      title: string;
+      creator: string;
+      license: string;
+      licenseUrl: string;
+      sourceUrl: string;
+    },
+  ) {
+    if (credit) rememberCredit(credit);
     if (target === "background") {
       apply((settings) => ({
         ...settings,
@@ -695,16 +737,28 @@ export default function Editor() {
 
   async function validateAndUse() {
     setError(null);
+    setOk(null);
+    setImportBusy(true);
     try {
-      const result = await checkUrl({ url: urlInput });
+      const result = await resolveLink({ url: urlInput });
       if (!result.ok) {
         setError(result.message);
         return;
       }
-      applyImage(result.url);
+      applyImage(result.url, imageTarget, {
+        url: result.url,
+        title: result.title || "Imported picture",
+        creator: result.via === "page" ? "see the linked page" : "unknown",
+        license: result.via === "page" ? "check the linked page" : "check the source",
+        licenseUrl: "",
+        sourceUrl: result.sourceUrl,
+      });
+      setOk(result.message);
       setUrlInput("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "That link did not work.");
+    } finally {
+      setImportBusy(false);
     }
   }
 
@@ -730,6 +784,7 @@ export default function Editor() {
           publish: true,
           note: "Saved and published from the editor",
           imageRefs,
+          imageCredits: mediaCredits,
         });
         navigate(`/themes/${themeParam}`);
         return;
@@ -742,6 +797,7 @@ export default function Editor() {
         settings: draft,
         publish: true,
         imageRefs,
+        imageCredits: mediaCredits,
       });
       navigate(`/themes/${id}`);
     }, "Published to the community gallery.");
@@ -1934,6 +1990,33 @@ export default function Editor() {
                 a picture URL.
               </Notice>
             ) : null}
+            <div style={{ display: "flex", gap: 3, flexWrap: "wrap", marginBottom: 5 }}>
+              {[
+                "emo",
+                "pink glitter",
+                "gothic",
+                "black lace",
+                "butterflies",
+                "skulls",
+                "Y2K",
+                "scene kid",
+                "vintage anime",
+                "stars",
+                "hearts",
+                "graffiti",
+              ].map((term) => (
+                <Btn
+                  key={term}
+                  small
+                  onClick={() => {
+                    setImageTerm(term);
+                    void runImageSearch(term);
+                  }}
+                >
+                  {term}
+                </Btn>
+              ))}
+            </div>
             <Field label="What are you looking for?">
               <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                 <TextInput
@@ -1971,26 +2054,31 @@ export default function Editor() {
                 </label>
               ))}
             </div>
-            <Field label="Or paste an image link">
+            <Field
+              label="Or paste a picture link"
+              hint="a direct .gif/.png/.jpg link, or the page that shows it"
+            >
               <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                 <TextInput
                   value={urlInput}
                   onChange={(event) => setUrlInput(event.target.value)}
-                  placeholder="https://… .gif / .png / .jpg"
+                  placeholder="https://i.pinimg.com/736x/… .jpg"
                   style={{ width: 220 }}
                 />
-                <Btn small onClick={() => void validateAndUse()}>
-                  check & use
+                <Btn small disabled={importBusy} onClick={() => void validateAndUse()}>
+                  {importBusy ? "checking…" : "check & use"}
                 </Btn>
               </div>
             </Field>
             <div className="retro-subbox">
               <b>Search Google Images and Pinterest</b>
               <div className="retro-meta" style={{ marginBottom: 4 }}>
-                These open a normal image search in a new tab. Pick a picture
-                there, copy its image address, and paste it above. Pinterest's
-                API needs approved app access, so this deployment links out
-                instead of pretending a private endpoint works.
+                These open a normal image search in a new tab. Either copy the
+                picture's own address, or just copy the page link — a Pinterest
+                pin link works, the picture inside the page is found for you and
+                the page is saved with your layout for credit. (Pinterest's own
+                search API still needs approved app access, so searching happens
+                in their tab rather than through a private endpoint.)
               </div>
               <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                 <a
@@ -2082,7 +2170,19 @@ export default function Editor() {
                         {result.creator} · {result.license}
                       </span>
                       <span style={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
-                        <Btn small onClick={() => applyImage(result.url)}>
+                        <Btn
+                          small
+                          onClick={() =>
+                            applyImage(result.url, imageTarget, {
+                              url: result.url,
+                              title: result.title,
+                              creator: result.creator,
+                              license: result.license,
+                              licenseUrl: result.licenseUrl,
+                              sourceUrl: result.sourceUrl,
+                            })
+                          }
+                        >
                           use
                         </Btn>
                         <Btn
