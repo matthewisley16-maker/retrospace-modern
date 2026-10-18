@@ -985,6 +985,19 @@ export function safeBackgroundValue(value: unknown): string {
 }
 
 /**
+ * Turns a stored background value into something `background-image` accepts.
+ * A picture must be wrapped in `url("…")` — a bare https:// string is not a
+ * valid CSS image, so the browser silently drops the declaration and the
+ * uploaded banner/background never paints. Gradients are already valid.
+ */
+export function toCssImage(value: string): string {
+  if (!value) return "";
+  if (GRADIENT.test(value)) return value;
+  if (/^url\(/i.test(value)) return value;
+  return `url("${value}")`;
+}
+
+/**
  * A page link we are willing to store for credit: https, a real host, capped
  * length. Unlike `safeImageUrl` this does NOT have to look like a picture,
  * because credit links point at the page the picture came from (a Pinterest
@@ -1079,7 +1092,7 @@ export function buildCss(settings: ThemeSettings): string {
   );
   if (bg) {
     lines.push(
-      `.ms-profile .ms-page-bg { background-image: ${bg}; background-repeat: ${s.background.repeat}; background-size: ${s.background.size}; background-attachment: ${s.background.attachment}; background-position: ${safePosition(s.background.position)}; }`,
+      `.ms-profile .ms-page-bg { background-image: ${toCssImage(bg)}; background-repeat: ${s.background.repeat}; background-size: ${s.background.size}; background-attachment: ${s.background.attachment}; background-position: ${safePosition(s.background.position)}; }`,
     );
   }
   lines.push(
@@ -1117,7 +1130,7 @@ export function buildCss(settings: ThemeSettings): string {
     `.ms-profile .ms-banner { height: ${px(s.banner.height, 40, 400, 120)}; ${
       banner
         ? "background-image: " +
-          banner +
+          toCssImage(banner) +
           "; background-size: cover; background-position: center;"
         : ""
     } }`,

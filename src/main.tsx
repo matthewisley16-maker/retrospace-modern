@@ -1,6 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { Shell } from "@/components/Shell";
 import { RequireUser } from "@/components/RequireUser";
+import { CONVEX_URL } from "@/lib/convexBackend";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
@@ -129,7 +130,9 @@ class RootErrorBoundary extends React.Component<
   }
 }
 
-const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
+// Shared deployment: the .app site and the .dev preview read and write the same
+// accounts, profiles, friends, messages and media.
+const convex = new ConvexReactClient(CONVEX_URL);
 
 function RouteSyncer() {
   const location = useLocation();
