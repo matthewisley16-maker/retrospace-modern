@@ -1,0 +1,2012 @@
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { ProfileBoard, type BoardProfile } from "@/components/ProfileBoard";
+import {
+  Box,
+  Btn,
+  BtnLink,
+  Empty,
+  Field,
+  Loading,
+  Notice,
+  Select,
+  TextArea,
+  TextInput,
+} from "@/components/retro";
+import {
+  FONT_CHOICES,
+  MUSIC_SKINS,
+  PRESETS,
+  SECTION_KEYS,
+  SECTION_LABELS,
+  THEME_CATEGORIES,
+  buildThemeCss,
+  defaultSettings,
+  mergeSettings,
+  normalizeSettings,
+  type Decoration,
+  type SectionKey,
+  type ThemeSettings,
+} from "@/convex/lib/themeCore";
+import { useSession } from "@/lib/session";
+import { useSubmit } from "@/lib/useSubmit";
+import { useAction, useMutation, useQuery } from "convex/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+
+type ImageResult = {
+  id: string;
+  title: string;
+  thumbnail: string;
+  url: string;
+  creator: string;
+  creatorUrl: string;
+  license: string;
+  licenseUrl: string;
+  source: string;
+  sourceUrl: string;
+};
+
+type ChatEntry = {
+  role: "you" | "designer";
+  text: string;
+  steps?: string[];
+};
+
+const PART_INFO: Record<string, { label: string; help: string; panel: Panel }> = {
+  background: {
+    label: "Background",
+    help: "The colour and image behind everything.",
+    panel: "background",
+  },
+  text: {
+    label: "Body text",
+    help: "Font, size and colour of your writing.",
+    panel: "text",
+  },
+  header: {
+    label: "Section headers",
+    help: "The coloured bars on every box.",
+    panel: "boxes",
+  },
+  banner: {
+    label: "Banner",
+    help: "The strip across the top of your page.",
+    panel: "banner",
+  },
+  profilePic: {
+    label: "Profile picture",
+    help: "Size, shape and border of your photo.",
+    panel: "banner",
+  },
+  musicPlayer: {
+    label: "Music player",
+    help: "Skin, position and label of your player.",
+    panel: "music",
+  },
+  decoration: {
+    label: "Decoration",
+    help: "Emoji, glitter or image floating on your page.",
+    panel: "decor",
+  },
+  contactBox: {
+    label: "Contact box",
+    help: "The box with your mood and friend actions.",
+    panel: "layout",
+  },
+};
+
+type Panel =
+  | "start"
+  | "presets"
+  | "background"
+  | "colors"
+  | "text"
+  | "boxes"
+  | "banner"
+  | "layout"
+  | "music"
+  | "decor"
+  | "effects"
+  | "images"
+  | "css"
+  | "ai";
+
+const PANELS: { id: Panel; label: string }[] = [
+  { id: "start", label: "Start here" },
+  { id: "presets", label: "Presets" },
+  { id: "background", label: "Background" },
+  { id: "colors", label: "Colours" },
+  { id: "text", label: "Text & fonts" },
+  { id: "boxes", label: "Boxes" },
+  { id: "banner", label: "Banner & photo" },
+  { id: "layout", label: "Layout" },
+  { id: "music", label: "Music player" },
+  { id: "decor", label: "Decorations" },
+  { id: "effects", label: "Effects" },
+  { id: "images", label: "Find images" },
+  { id: "ai", label: "AI designer" },
+  { id: "css", label: "Edit the code" },
+];
+
+function ColorRow({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const isHex = /^#[0-9a-f]{6}$/i.test(value);
+  return (
+    <div style={{ display: "flex", gap: 4, alignItems: "center", marginBottom: 4 }}>
+      <span style={{ width: 116, fontSize: 10 }}>{label}</span>
+      <input
+        type="color"
+        value={isHex ? value : "#000000"}
+        onChange={(event) => onChange(event.target.value)}
+        style={{ width: 30, height: 20, padding: 0, border: "1px solid #999" }}
+        aria-label={label}
+      />
+      <TextInput
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        style={{ width: 130 }}
+      />
+    </div>
+  );
+}
+
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  suffix = "px",
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  suffix?: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div style={{ marginBottom: 4 }}>
+      <div style={{ fontSize: 10 }}>
+        {label}: {value}
+        {suffix}
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        style={{ width: "100%" }}
+      />
+    </div>
+  );
+}
+
+export default function Editor() {
+  const session = useSession();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const themeParam = params.get("theme");
+  const presetParam = params.get("preset");
+
+  const profile = useQuery(api.profiles.current);
+  const friends = useQuery(api.friends.list, {});
+  const themeDoc = useQuery(
+    api.themes.byId,
+    themeParam ? { themeId: themeParam as Id<"themes"> } : "skip",
+  );
+  const saveTheme = useMutation(api.profiles.saveTheme);
+  const resetTheme = useMutation(api.profiles.resetTheme);
+  const createTheme = useMutation(api.themes.create);
+  const updateTheme = useMutation(api.themes.update);
+  const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
+  const uploadImage = useMutation(api.profiles.uploadImage);
+
+  const generateTheme = useAction(api.ai.generateTheme);
+  const assistant = useAction(api.ai.assistant);
+  const searchImages = useAction(api.images.search);
+  const checkUrl = useAction(api.images.checkUrl);
+  const aiStatus = useAction(api.ai.status);
+
+  const { busy, error, ok, run, setError, setOk } = useSubmit();
+
+  const [draft, setDraft] = useState<ThemeSettings>(defaultSettings);
+  const [history, setHistory] = useState<ThemeSettings[]>([]);
+  const [future, setFuture] = useState<ThemeSettings[]>([]);
+  const [ready, setReady] = useState(false);
+  const [panel, setPanel] = useState<Panel>("start");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [cssText, setCssText] = useState("");
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [aiOn, setAiOn] = useState<boolean | null>(null);
+
+  // AI assistant state
+  const [prompt, setPrompt] = useState("");
+  const [mode, setMode] = useState<"do" | "teach" | "show" | "code">("do");
+  const [chat, setChat] = useState<ChatEntry[]>([]);
+  const [thinking, setThinking] = useState(false);
+  const [pickedImages, setPickedImages] = useState<string[]>([]);
+
+  // image search state
+  const [imageTerm, setImageTerm] = useState("glitter background");
+  const [imageResults, setImageResults] = useState<ImageResult[] | null>(null);
+  const [imageTarget, setImageTarget] = useState<"background" | "banner" | "deco">(
+    "background",
+  );
+  const [urlInput, setUrlInput] = useState("");
+
+  // publish state
+  const [themeName, setThemeName] = useState("My layout");
+  const [themeDescription, setThemeDescription] = useState("");
+  const [themeCategory, setThemeCategory] = useState<string>("emo");
+  const [themeTags, setThemeTags] = useState("");
+
+  const uploading = useRef<HTMLInputElement>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
+
+  useEffect(() => {
+    if (ready || profile === undefined) return;
+    if (themeParam && themeDoc === undefined) return;
+    let base = normalizeSettings(profile?.settings ?? defaultSettings());
+    if (themeParam && themeDoc) {
+      base = normalizeSettings(themeDoc.theme.settings);
+      setThemeName(
+        profile?.themeId === themeParam ? themeDoc.theme.name : `${themeDoc.theme.name} (my copy)`,
+      );
+      setThemeDescription(themeDoc.theme.description);
+      setThemeCategory(themeDoc.theme.category);
+      setThemeTags(themeDoc.theme.tags.join(", "));
+    } else if (presetParam) {
+      const preset = PRESETS.find((entry) => entry.id === presetParam);
+      if (preset) {
+        base = normalizeSettings(mergeSettings(base, preset.patch));
+        setThemeName(preset.name);
+        setThemeDescription(preset.description);
+        setThemeCategory(preset.category);
+        setThemeTags(preset.tags.join(", "));
+      }
+    }
+    setDraft(base);
+    setCssText(base.advancedCss);
+    setReady(true);
+    void aiStatus({})
+      .then((status) => setAiOn(status.configured))
+      .catch(() => setAiOn(false));
+  }, [ready, profile, themeParam, themeDoc, presetParam, aiStatus]);
+
+  const css = useMemo(() => buildThemeCss(draft, cssText), [draft, cssText]);
+
+  const sample: BoardProfile = {
+    displayName: profile?.displayName ?? "Vesper Kane",
+    handle: profile?.handle ?? "xX_vampireheart_Xx",
+    moodEmoticon: profile?.moodEmoticon ?? ":( ",
+    headline: profile?.headline ?? "~*~ this is a sample profile ~*~",
+    location: profile?.location ?? "Salem, MA",
+    age: profile?.age ?? 19,
+    gender: profile?.gender,
+    avatarUrl: profile?.avatarUrl,
+    bio:
+      profile?.bio ||
+      "This is how your page will look. Everything you change on the left updates this preview immediately — colours, fonts, the banner, the tiles behind it.",
+    whoIdLikeToMeet:
+      profile?.whoIdLikeToMeet ??
+      "People who still burn CDs for their friends.",
+    interests: profile?.interests ?? "mix CDs · concert posters · graveyards in the rain",
+    favoriteMusic: profile?.favoriteMusic ?? "My Chemical Romance, Brand New, Thursday",
+    favoriteMovies: profile?.favoriteMovies ?? "The Crow, Donnie Darko",
+    favoriteTv: profile?.favoriteTv ?? "Buffy, The OC",
+    favoriteBooks: profile?.favoriteBooks ?? "Perks of Being a Wallflower",
+    heroes: profile?.heroes ?? "my cousin who took me to my first show",
+    songTitle: profile?.songTitle ?? "Helena",
+    songArtist: profile?.songArtist ?? "My Chemical Romance",
+    profileViews: profile?.profileViews ?? 4218,
+    createdAt: profile?.createdAt ?? Date.now(),
+    lastActiveAt: Date.now(),
+    scene: profile?.scene ?? "emo",
+  };
+
+  const top8 = (friends?.top8 ?? []).map((row) => ({
+    name: row.profile.displayName,
+    handle: row.profile.handle,
+    avatarUrl: row.profile.avatarUrl,
+  }));
+
+  function apply(updater: (settings: ThemeSettings) => ThemeSettings) {
+    const next = normalizeSettings(updater(draft));
+    setHistory((current) => [...current.slice(-40), draft]);
+    setFuture([]);
+    setDraft(next);
+  }
+
+  function undo() {
+    const previous = history[history.length - 1];
+    if (!previous) return;
+    setHistory(history.slice(0, -1));
+    setFuture([draft, ...future].slice(0, 40));
+    setDraft(previous);
+    setCssText(previous.advancedCss);
+  }
+
+  function redo() {
+    const next = future[0];
+    if (!next) return;
+    setFuture(future.slice(1));
+    setHistory([...history, draft]);
+    setDraft(next);
+    setCssText(next.advancedCss);
+  }
+
+  function selectPart(part: string) {
+    setSelected(part);
+    const info = PART_INFO[part];
+    if (info) {
+      setPanel(info.panel);
+      return;
+    }
+    if ((SECTION_KEYS as readonly string[]).includes(part)) {
+      setPanel("layout");
+    }
+  }
+
+  async function askAi(text: string) {
+    if (!text.trim() || thinking) return;
+    setChat((current) => [...current, { role: "you", text }]);
+    setThinking(true);
+    setError(null);
+    try {
+      if (/^(generate|make|create|give me|design|build|i want)/i.test(text) && chat.length === 0) {
+        const result = await generateTheme({
+          prompt: text,
+          images: pickedImages.length ? pickedImages : undefined,
+          base: draft,
+          category: themeCategory,
+        });
+        setHistory((current) => [...current, draft]);
+        setFuture([]);
+        setDraft(normalizeSettings(result.settings));
+        setCssText(result.settings.advancedCss ?? "");
+        setThemeName(result.name);
+        setThemeDescription(result.description);
+        setThemeCategory(result.category);
+        setThemeTags(result.tags.join(", "));
+        setChat((current) => [...current, { role: "designer", text: result.reply }]);
+      } else {
+        const result = await assistant({ prompt: text, mode, base: draft });
+        if (result.settings) {
+          setHistory((current) => [...current, draft]);
+          setFuture([]);
+          setDraft(normalizeSettings(result.settings));
+          if (mode === "code") setCssText(result.settings.advancedCss ?? "");
+        }
+        setChat((current) => [
+          ...current,
+          { role: "designer", text: result.reply, steps: result.steps },
+        ]);
+        if (mode === "code" && result.css) setPanel("css");
+      }
+    } catch (err) {
+      setChat((current) => [
+        ...current,
+        {
+          role: "designer",
+          text: err instanceof Error ? err.message : "The designer could not answer.",
+        },
+      ]);
+    } finally {
+      setThinking(false);
+      setPrompt("");
+    }
+  }
+
+  async function runImageSearch() {
+    setError(null);
+    setImageResults(null);
+    try {
+      const results = await searchImages({ term: imageTerm });
+      setImageResults(results as ImageResult[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Image search failed.");
+      setImageResults([]);
+    }
+  }
+
+  function applyImage(url: string) {
+    if (imageTarget === "background") {
+      apply((settings) => ({
+        ...settings,
+        background: { ...settings.background, imageUrl: url, repeat: "repeat", size: "auto" },
+      }));
+    } else if (imageTarget === "banner") {
+      apply((settings) => ({ ...settings, banner: { ...settings.banner, imageUrl: url } }));
+    } else {
+      const decoration: Decoration = {
+        id: `img-${Date.now()}`,
+        kind: "image",
+        value: url,
+        x: 80,
+        y: 10,
+        size: 80,
+        rotate: 0,
+        opacity: 1,
+        animation: "float",
+      };
+      apply((settings) => ({
+        ...settings,
+        decorations: [...settings.decorations, decoration].slice(0, 24),
+      }));
+    }
+    setOk("Image added to your layout.");
+  }
+
+  async function validateAndUse() {
+    setError(null);
+    try {
+      const result = await checkUrl({ url: urlInput });
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      applyImage(result.url);
+      setUrlInput("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That link did not work.");
+    }
+  }
+
+  async function uploadBackground(file: File) {
+    setUploadBusy(true);
+    setError(null);
+    try {
+      const uploadUrl = await generateUploadUrl({});
+      const response = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": file.type || "image/png" },
+        body: file,
+      });
+      if (!response.ok) throw new Error("The upload failed.");
+      const payload = (await response.json()) as { storageId?: string };
+      if (!payload.storageId) throw new Error("The upload returned no file id.");
+      const url = await uploadImage({ storageId: payload.storageId as never });
+      applyImage(url);
+      if (uploading.current) uploading.current.value = "";
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploadBusy(false);
+    }
+  }
+
+  function saveProfile() {
+    void run(async () => {
+      await saveTheme({ settings: draft, customCss: cssText });
+      setSavedAt(Date.now());
+    }, "Saved. Your profile is wearing it right now.");
+  }
+
+  function publishLayout() {
+    void run(async () => {
+      if (themeParam && profile?.themeId === themeParam) {
+        await updateTheme({
+          themeId: themeParam as Id<"themes">,
+          name: themeName,
+          description: themeDescription,
+          category: themeCategory,
+          tags: themeTags.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 6),
+          settings: draft,
+          customCss: cssText,
+          publish: true,
+          note: "Saved and published from the editor",
+        });
+        navigate(`/themes/${themeParam}`);
+        return;
+      }
+      const id = await createTheme({
+        name: themeName,
+        description: themeDescription,
+        category: themeCategory,
+        tags: themeTags.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 6),
+        settings: draft,
+        publish: true,
+      });
+      navigate(`/themes/${id}`);
+    }, "Published to the community gallery.");
+  }
+
+  if (!session.profile) {
+    return (
+      <Box title="Edit profile">
+        <p style={{ marginTop: 0 }}>
+          <BtnLink to="/login?returnTo=/editor" small variant="primary">
+            Log in
+          </BtnLink>{" "}
+          to design your profile. You can preview layouts in the{" "}
+          <BtnLink to="/themes" small>
+            gallery
+          </BtnLink>{" "}
+          without an account.
+        </p>
+      </Box>
+    );
+  }
+
+  if (!ready) return <Loading what="your layout" />;
+
+  const selectedInfo = selected ? PART_INFO[selected] : null;
+  const selectedSection =
+    selected && (SECTION_KEYS as readonly string[]).includes(selected)
+      ? (selected as SectionKey)
+      : null;
+
+  const preview = (
+    <div>
+      <div className="editor-frame-bar">
+        <span>
+          <b>Live preview</b>{" "}
+          <span className="retro-meta">click anything to edit it</span>
+        </span>
+        <span style={{ display: "flex", gap: 3 }}>
+          <Btn small onClick={undo} disabled={history.length === 0}>
+            ↩ undo
+          </Btn>
+          <Btn small onClick={redo} disabled={future.length === 0}>
+            ↪ redo
+          </Btn>
+          <Btn small onClick={saveProfile} disabled={busy}>
+            {busy ? "saving…" : "save to profile"}
+          </Btn>
+        </span>
+      </div>
+      {selectedInfo || selectedSection ? (
+        <div className="editor-selected">
+          {selectedInfo ? (
+            <>
+              <b>{selectedInfo.label}</b> — {selectedInfo.help}{" "}
+              <Btn small onClick={() => setPanel(selectedInfo.panel)}>
+                edit {selectedInfo.label.toLowerCase()}
+              </Btn>
+            </>
+          ) : selectedSection ? (
+            <>
+              <b>{SECTION_LABELS[selectedSection]}</b> — move this box in the{" "}
+              <button type="button" className="retro-linkish" onClick={() => setPanel("layout")}>
+                layout panel
+              </button>
+              .
+            </>
+          ) : null}
+          <Btn small onClick={() => setSelected(null)}>
+            done
+          </Btn>
+        </div>
+      ) : null}
+      <div className="editor-preview">
+        <ProfileBoard
+          profile={sample}
+          settings={draft}
+          css={css}
+          tracks={[]}
+          top8={top8}
+          friendsCount={friends?.total ?? 0}
+          onSelectPart={selectPart}
+          selectedPart={selected}
+        />
+      </div>
+      <div className="retro-meta" style={{ marginTop: 4 }}>
+        CSS size: {css.length.toLocaleString()} characters ·{" "}
+        {draft.advancedCss ? "custom CSS attached" : "no custom CSS"}
+        {savedAt ? ` · saved ${new Date(savedAt).toLocaleTimeString()}` : ""}
+      </div>
+    </div>
+  );
+
+  const editor = (
+    <div>
+      <div className="editor-panel-nav">
+        {PANELS.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            className={panel === entry.id ? "active" : ""}
+            onClick={() => setPanel(entry.id)}
+          >
+            {entry.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="editor-panel">
+        {panel === "start" ? (
+          <>
+            <p style={{ marginTop: 0 }}>
+              <b>You don't need to know any code.</b> Pick a preset, then change
+              colours, fonts and pictures with the buttons below. Everything
+              previews on the right as you go.
+            </p>
+            <ol style={{ paddingLeft: 18, margin: "0 0 8px" }}>
+              <li>Pick a starting look in <b>Presets</b>.</li>
+              <li>Change the background, colours and fonts.</li>
+              <li>Add a banner, decorations and a music player skin.</li>
+              <li>Press <b>save to profile</b>, then <b>publish</b> if you want to share it.</li>
+            </ol>
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+              <Btn small variant="primary" onClick={() => setPanel("presets")}>
+                Show me presets
+              </Btn>
+              <Btn small onClick={() => setPanel("ai")}>
+                Ask the AI designer
+              </Btn>
+              <Btn small onClick={() => setPanel("css")}>
+                I know CSS, show me the code
+              </Btn>
+              <Btn
+                small
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await resetTheme({});
+                    setDraft(defaultSettings());
+                    setCssText("");
+                    setHistory((current) => [...current, draft]);
+                  }, "Back to the classic default.")
+                }
+              >
+                Reset everything
+              </Btn>
+            </div>
+            <p className="retro-meta" style={{ marginBottom: 0 }}>
+              Confused by a word? The <a href="/learn">learning centre</a>{" "}
+              explains backgrounds, fonts, borders and CSS in plain English.
+            </p>
+          </>
+        ) : null}
+
+        {panel === "presets" ? (
+          <>
+            <p style={{ marginTop: 0 }} className="retro-meta">
+              One click applies a whole look. You can undo it or tweak anything
+              afterwards.
+            </p>
+            <div className="editor-preset-grid">
+              {PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="editor-preset"
+                  onClick={() => {
+                    apply((settings) => mergeSettings(settings, preset.patch));
+                    setThemeName(preset.name);
+                    setThemeDescription(preset.description);
+                    setThemeCategory(preset.category);
+                    setThemeTags(preset.tags.join(", "));
+                  }}
+                >
+                  <span
+                    className="editor-preset-swatch"
+                    style={{
+                      background: `linear-gradient(160deg, ${preset.patch.colors?.headerFrom ?? "#003366"}, ${preset.patch.colors?.headerTo ?? "#4a7fb5"} 55%, ${preset.patch.background?.color ?? "#e5e5e5"})`,
+                    }}
+                  />
+                  <span>
+                    <b>{preset.name}</b>
+                    <span className="retro-meta" style={{ display: "block" }}>
+                      {preset.category}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+
+        {panel === "background" ? (
+          <>
+            <ColorRow
+              label="Background colour"
+              value={draft.background.color}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  background: { ...settings.background, color: value },
+                }))
+              }
+            />
+            <Field label="Tile or picture URL" hint="https://… or a CSS gradient">
+              <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+                <TextInput
+                  value={draft.background.imageUrl}
+                  onChange={(event) =>
+                    apply((settings) => ({
+                      ...settings,
+                      background: { ...settings.background, imageUrl: event.target.value },
+                    }))
+                  }
+                  style={{ width: 230 }}
+                  placeholder="https://…/glitter-tile.gif"
+                />
+                <Btn small onClick={() => setPanel("images")}>
+                  find one
+                </Btn>
+              </div>
+            </Field>
+            <div className="retro-subbox" style={{ marginBottom: 6 }}>
+              <b>Upload your own</b>
+              <div className="retro-meta">
+                A picture you own, or one you have permission to use.
+              </div>
+              <input
+                ref={uploading}
+                type="file"
+                accept="image/*"
+                disabled={uploadBusy}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void uploadBackground(file);
+                }}
+              />
+              {uploadBusy ? <div className="retro-meta">Uploading…</div> : null}
+            </div>
+            <Field label="How it repeats">
+              <Select
+                value={draft.background.repeat}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    background: {
+                      ...settings.background,
+                      repeat: event.target.value as ThemeSettings["background"]["repeat"],
+                    },
+                  }))
+                }
+              >
+                <option value="repeat">tile (repeat both ways)</option>
+                <option value="repeat-x">repeat sideways</option>
+                <option value="repeat-y">repeat up and down</option>
+                <option value="no-repeat">no repeat</option>
+              </Select>
+            </Field>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <label className="retro-label" style={{ margin: 0 }}>
+                Size
+                <br />
+                <Select
+                  value={draft.background.size}
+                  onChange={(event) =>
+                    apply((settings) => ({
+                      ...settings,
+                      background: {
+                        ...settings.background,
+                        size: event.target.value as ThemeSettings["background"]["size"],
+                      },
+                    }))
+                  }
+                >
+                  <option value="auto">original size</option>
+                  <option value="cover">fill the page</option>
+                  <option value="contain">fit inside</option>
+                </Select>
+              </label>
+              <label className="retro-label" style={{ margin: 0 }}>
+                Position
+                <br />
+                <Select
+                  value={draft.background.position}
+                  onChange={(event) =>
+                    apply((settings) => ({
+                      ...settings,
+                      background: { ...settings.background, position: event.target.value },
+                    }))
+                  }
+                >
+                  <option value="left top">top left</option>
+                  <option value="center top">top centre</option>
+                  <option value="right top">top right</option>
+                  <option value="left center">middle left</option>
+                  <option value="center center">centre</option>
+                  <option value="right center">middle right</option>
+                  <option value="left bottom">bottom left</option>
+                  <option value="center bottom">bottom centre</option>
+                  <option value="right bottom">bottom right</option>
+                </Select>
+              </label>
+              <label className="retro-label" style={{ margin: 0 }}>
+                Scrolling
+                <br />
+                <Select
+                  value={draft.background.attachment}
+                  onChange={(event) =>
+                    apply((settings) => ({
+                      ...settings,
+                      background: {
+                        ...settings.background,
+                        attachment: event.target.value as "scroll" | "fixed",
+                      },
+                    }))
+                  }
+                >
+                  <option value="scroll">scrolls with page</option>
+                  <option value="fixed">stays put</option>
+                </Select>
+              </label>
+            </div>
+            <Slider
+              label="Darken the picture (overlay)"
+              value={draft.background.overlay}
+              min={0}
+              max={90}
+              suffix="%"
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  background: { ...settings.background, overlay: value },
+                }))
+              }
+            />
+          </>
+        ) : null}
+
+        {panel === "colors" ? (
+          <>
+            <div className="retro-meta" style={{ marginBottom: 4 }}>
+              These colours apply to text, links and every box on your page.
+            </div>
+            <ColorRow
+              label="Body text"
+              value={draft.colors.text}
+              onChange={(value) =>
+                apply((settings) => ({ ...settings, colors: { ...settings.colors, text: value } }))
+              }
+            />
+            <ColorRow
+              label="Headings"
+              value={draft.colors.heading}
+              onChange={(value) =>
+                apply((settings) => ({ ...settings, colors: { ...settings.colors, heading: value } }))
+              }
+            />
+            <ColorRow
+              label="Links"
+              value={draft.colors.link}
+              onChange={(value) =>
+                apply((settings) => ({ ...settings, colors: { ...settings.colors, link: value } }))
+              }
+            />
+            <ColorRow
+              label="Links on hover"
+              value={draft.colors.linkHover}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  colors: { ...settings.colors, linkHover: value },
+                }))
+              }
+            />
+            <ColorRow
+              label="Faded text"
+              value={draft.colors.muted}
+              onChange={(value) =>
+                apply((settings) => ({ ...settings, colors: { ...settings.colors, muted: value } }))
+              }
+            />
+            <ColorRow
+              label="Box background"
+              value={draft.colors.boxBg}
+              onChange={(value) =>
+                apply((settings) => ({ ...settings, colors: { ...settings.colors, boxBg: value } }))
+              }
+            />
+            <ColorRow
+              label="Box border"
+              value={draft.colors.boxBorder}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  colors: { ...settings.colors, boxBorder: value },
+                }))
+              }
+            />
+            <ColorRow
+              label="Header text"
+              value={draft.colors.headerText}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  colors: { ...settings.colors, headerText: value },
+                }))
+              }
+            />
+            <ColorRow
+              label="Header bar top"
+              value={draft.colors.headerFrom}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  colors: { ...settings.colors, headerFrom: value },
+                }))
+              }
+            />
+            <ColorRow
+              label="Header bar bottom"
+              value={draft.colors.headerTo}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  colors: { ...settings.colors, headerTo: value },
+                }))
+              }
+            />
+          </>
+        ) : null}
+
+        {panel === "text" ? (
+          <>
+            <Field label="Body font">
+              <Select
+                value={draft.fonts.body}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    fonts: { ...settings.fonts, body: event.target.value },
+                  }))
+                }
+              >
+                {FONT_CHOICES.map((font) => (
+                  <option key={font} value={font}>
+                    {font.split(",")[0].replace(/'/g, "")}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Heading font">
+              <Select
+                value={draft.fonts.heading}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    fonts: { ...settings.fonts, heading: event.target.value },
+                  }))
+                }
+              >
+                {FONT_CHOICES.map((font) => (
+                  <option key={font} value={font}>
+                    {font.split(",")[0].replace(/'/g, "")}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Slider
+              label="Text size"
+              value={draft.fonts.size}
+              min={9}
+              max={18}
+              onChange={(value) =>
+                apply((settings) => ({ ...settings, fonts: { ...settings.fonts, size: value } }))
+              }
+            />
+            <p className="retro-meta" style={{ marginBottom: 0 }}>
+              Classic MySpace was tiny on purpose — 10 or 11px. Bigger is easier
+              to read, smaller is more 2006.
+            </p>
+          </>
+        ) : null}
+
+        {panel === "boxes" ? (
+          <>
+            <div className="retro-meta" style={{ marginBottom: 4 }}>
+              Boxes are the bordered sections that hold your words.
+            </div>
+            <Slider
+              label="Border thickness"
+              value={draft.boxes.borderWidth}
+              min={0}
+              max={8}
+              onChange={(value) =>
+                apply((settings) => ({ ...settings, boxes: { ...settings.boxes, borderWidth: value } }))
+              }
+            />
+            <Field label="Border style">
+              <Select
+                value={draft.boxes.borderStyle}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    boxes: {
+                      ...settings.boxes,
+                      borderStyle: event.target.value as ThemeSettings["boxes"]["borderStyle"],
+                    },
+                  }))
+                }
+              >
+                <option value="solid">solid</option>
+                <option value="dashed">dashed</option>
+                <option value="dotted">dotted</option>
+                <option value="double">double</option>
+              </Select>
+            </Field>
+            <Slider
+              label="Corner roundness"
+              value={draft.boxes.radius}
+              min={0}
+              max={40}
+              onChange={(value) =>
+                apply((settings) => ({ ...settings, boxes: { ...settings.boxes, radius: value } }))
+              }
+            />
+            <label style={{ display: "block", fontSize: 10, marginBottom: 4 }}>
+              <input
+                type="checkbox"
+                checked={draft.boxes.shadow}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    boxes: { ...settings.boxes, shadow: event.target.checked },
+                  }))
+                }
+              />{" "}
+              drop shadow (very 2007)
+            </label>
+            <ColorRow
+              label="Border colour"
+              value={draft.colors.boxBorder}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  colors: { ...settings.colors, boxBorder: value },
+                }))
+              }
+            />
+          </>
+        ) : null}
+
+        {panel === "banner" ? (
+          <>
+            <Field label="Banner picture URL">
+              <div style={{ display: "flex", gap: 3 }}>
+                <TextInput
+                  value={draft.banner.imageUrl}
+                  onChange={(event) =>
+                    apply((settings) => ({
+                      ...settings,
+                      banner: { ...settings.banner, imageUrl: event.target.value },
+                    }))
+                  }
+                  style={{ width: 230 }}
+                  placeholder="https://…"
+                />
+                <Btn small onClick={() => setPanel("images")}>
+                  find one
+                </Btn>
+              </div>
+            </Field>
+            <Field label="Words on the banner" hint="leave empty to show your name">
+              <TextInput
+                value={draft.banner.title}
+                maxLength={80}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    banner: { ...settings.banner, title: event.target.value },
+                  }))
+                }
+                style={{ width: "100%" }}
+              />
+            </Field>
+            <ColorRow
+              label="Banner text colour"
+              value={draft.banner.titleColor}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  banner: { ...settings.banner, titleColor: value },
+                }))
+              }
+            />
+            <Field label="Banner font">
+              <Select
+                value={draft.banner.titleFont}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    banner: { ...settings.banner, titleFont: event.target.value },
+                  }))
+                }
+              >
+                {FONT_CHOICES.map((font) => (
+                  <option key={font} value={font}>
+                    {font.split(",")[0].replace(/'/g, "")}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Slider
+              label="Banner height"
+              value={draft.banner.height}
+              min={40}
+              max={400}
+              onChange={(value) =>
+                apply((settings) => ({ ...settings, banner: { ...settings.banner, height: value } }))
+              }
+            />
+            <Field label="Banner text alignment">
+              <Select
+                value={draft.banner.align}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    banner: {
+                      ...settings.banner,
+                      align: event.target.value as ThemeSettings["banner"]["align"],
+                    },
+                  }))
+                }
+              >
+                <option value="left">left</option>
+                <option value="center">centre</option>
+                <option value="right">right</option>
+              </Select>
+            </Field>
+            <hr style={{ border: 0, borderTop: "1px solid #cccccc" }} />
+            <Slider
+              label="Profile picture size"
+              value={draft.profilePic.size}
+              min={80}
+              max={320}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  profilePic: { ...settings.profilePic, size: value },
+                }))
+              }
+            />
+            <ColorRow
+              label="Picture border"
+              value={draft.profilePic.border}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  profilePic: { ...settings.profilePic, border: value },
+                }))
+              }
+            />
+            <label style={{ display: "block", fontSize: 10 }}>
+              <input
+                type="checkbox"
+                checked={draft.profilePic.rounded}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    profilePic: { ...settings.profilePic, rounded: event.target.checked },
+                  }))
+                }
+              />{" "}
+              round picture
+            </label>
+            <BtnLink to="/settings" small>
+              Change my actual picture
+            </BtnLink>
+          </>
+        ) : null}
+
+        {panel === "layout" ? (
+          <>
+            {selectedSection ? (
+              <div className="retro-subbox" style={{ marginBottom: 6 }}>
+                <b>{SECTION_LABELS[selectedSection]}</b> selected. Move it up or
+                down to change where it appears.
+                <div style={{ marginTop: 4, display: "flex", gap: 3 }}>
+                  <Btn
+                    small
+                    onClick={() =>
+                      apply((settings) => {
+                        const order = [...settings.layout.order];
+                        const index = order.indexOf(selectedSection);
+                        if (index > 0) [order[index - 1], order[index]] = [order[index], order[index - 1]];
+                        return { ...settings, layout: { ...settings.layout, order } };
+                      })
+                    }
+                  >
+                    ↑ move up
+                  </Btn>
+                  <Btn
+                    small
+                    onClick={() =>
+                      apply((settings) => {
+                        const order = [...settings.layout.order];
+                        const index = order.indexOf(selectedSection);
+                        if (index >= 0 && index < order.length - 1) {
+                          [order[index + 1], order[index]] = [order[index], order[index + 1]];
+                        }
+                        return { ...settings, layout: { ...settings.layout, order } };
+                      })
+                    }
+                  >
+                    ↓ move down
+                  </Btn>
+                </div>
+              </div>
+            ) : null}
+            <Field label="Columns">
+              <Select
+                value={String(draft.layout.columns)}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    layout: { ...settings.layout, columns: Number(event.target.value) === 1 ? 1 : 2 },
+                  }))
+                }
+              >
+                <option value="2">two columns (classic)</option>
+                <option value="1">one column (easier on phones)</option>
+              </Select>
+            </Field>
+            <label style={{ display: "block", fontSize: 10, marginBottom: 3 }}>
+              <input
+                type="checkbox"
+                checked={draft.layout.showContactBox}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    layout: { ...settings.layout, showContactBox: event.target.checked },
+                  }))
+                }
+              />{" "}
+              show the contact box
+            </label>
+            <label style={{ display: "block", fontSize: 10, marginBottom: 6 }}>
+              <input
+                type="checkbox"
+                checked={draft.layout.showMoodEmoticon}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    layout: { ...settings.layout, showMoodEmoticon: event.target.checked },
+                  }))
+                }
+              />{" "}
+              show my mood emoticon
+            </label>
+            <b style={{ fontSize: 10 }}>Section order</b>
+            <ol className="editor-order">
+              {draft.layout.order.map((key, index) => (
+                <li key={key}>
+                  <button
+                    type="button"
+                    className={selected === key ? "active" : ""}
+                    onClick={() => setSelected(key)}
+                  >
+                    {SECTION_LABELS[key as SectionKey] ?? key}
+                  </button>
+                  <span>
+                    <Btn
+                      small
+                      disabled={index === 0}
+                      onClick={() =>
+                        apply((settings) => {
+                          const order = [...settings.layout.order];
+                          [order[index - 1], order[index]] = [order[index], order[index - 1]];
+                          return { ...settings, layout: { ...settings.layout, order } };
+                        })
+                      }
+                    >
+                      ↑
+                    </Btn>{" "}
+                    <Btn
+                      small
+                      disabled={index === draft.layout.order.length - 1}
+                      onClick={() =>
+                        apply((settings) => {
+                          const order = [...settings.layout.order];
+                          [order[index + 1], order[index]] = [order[index], order[index + 1]];
+                          return { ...settings, layout: { ...settings.layout, order } };
+                        })
+                      }
+                    >
+                      ↓
+                    </Btn>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : null}
+
+        {panel === "music" ? (
+          <>
+            <Field label="Player skin">
+              <Select
+                value={draft.musicPlayer.skin}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    musicPlayer: {
+                      ...settings.musicPlayer,
+                      skin: event.target.value as ThemeSettings["musicPlayer"]["skin"],
+                    },
+                  }))
+                }
+              >
+                {MUSIC_SKINS.map((skin) => (
+                  <option key={skin} value={skin}>
+                    {skin}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Player position">
+              <Select
+                value={draft.musicPlayer.position}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    musicPlayer: {
+                      ...settings.musicPlayer,
+                      position: event.target.value as ThemeSettings["musicPlayer"]["position"],
+                    },
+                  }))
+                }
+              >
+                <option value="top">under the banner</option>
+                <option value="left">left column</option>
+                <option value="right">right column</option>
+              </Select>
+            </Field>
+            <Field label="Label above the player">
+              <TextInput
+                value={draft.musicPlayer.label}
+                maxLength={40}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    musicPlayer: { ...settings.musicPlayer, label: event.target.value },
+                  }))
+                }
+                style={{ width: "100%" }}
+              />
+            </Field>
+            <p className="retro-meta" style={{ marginBottom: 4 }}>
+              Choose “hidden” to keep your page silent. Visitors start playback
+              themselves — browsers refuse to autoplay sound.
+            </p>
+            <BtnLink to="/music" small variant="primary">
+              Manage my playlist
+            </BtnLink>
+          </>
+        ) : null}
+
+        {panel === "decor" ? (
+          <>
+            <div className="retro-meta" style={{ marginBottom: 4 }}>
+              Decorations float above your page. Drag the sliders to position
+              them. Click one in the preview to select it.
+            </div>
+            <div style={{ display: "flex", gap: 3, flexWrap: "wrap", marginBottom: 6 }}>
+              {["✨", "🦋", "💖", "🖤", "🌹", "🦇", "⭐", "🌸", "🎧", "☠️", "🍒", "🧷"].map(
+                (emoji) => (
+                  <Btn
+                    key={emoji}
+                    small
+                    onClick={() => {
+                      const decoration: Decoration = {
+                        id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                        kind: "emoji",
+                        value: emoji,
+                        x: 82,
+                        y: 12,
+                        size: 28,
+                        rotate: 0,
+                        opacity: 1,
+                        animation: "float",
+                      };
+                      apply((settings) => ({
+                        ...settings,
+                        decorations: [...settings.decorations, decoration].slice(0, 24),
+                      }));
+                    }}
+                  >
+                    {emoji}
+                  </Btn>
+                ),
+              )}
+              <Btn
+                small
+                onClick={() => {
+                  setImageTarget("deco");
+                  setPanel("images");
+                }}
+              >
+                + picture
+              </Btn>
+            </div>
+            {draft.decorations.length === 0 ? (
+              <Empty>No decorations yet. Add an emoji or a picture.</Empty>
+            ) : (
+              draft.decorations.map((decoration, index) => (
+                <div key={decoration.id} className="editor-deco">
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <b>
+                      {decoration.kind === "emoji" ? decoration.value : "image"}{" "}
+                      <span className="retro-meta">#{index + 1}</span>
+                    </b>
+                    <Btn
+                      small
+                      onClick={() =>
+                        apply((settings) => ({
+                          ...settings,
+                          decorations: settings.decorations.filter((row) => row.id !== decoration.id),
+                        }))
+                      }
+                    >
+                      remove
+                    </Btn>
+                  </div>
+                  <Slider
+                    label="Across"
+                    value={decoration.x}
+                    min={0}
+                    max={100}
+                    suffix="%"
+                    onChange={(value) =>
+                      apply((settings) => ({
+                        ...settings,
+                        decorations: settings.decorations.map((row) =>
+                          row.id === decoration.id ? { ...row, x: value } : row,
+                        ),
+                      }))
+                    }
+                  />
+                  <Slider
+                    label="Down"
+                    value={decoration.y}
+                    min={0}
+                    max={100}
+                    suffix="%"
+                    onChange={(value) =>
+                      apply((settings) => ({
+                        ...settings,
+                        decorations: settings.decorations.map((row) =>
+                          row.id === decoration.id ? { ...row, y: value } : row,
+                        ),
+                      }))
+                    }
+                  />
+                  <Slider
+                    label="Size"
+                    value={decoration.size}
+                    min={8}
+                    max={200}
+                    onChange={(value) =>
+                      apply((settings) => ({
+                        ...settings,
+                        decorations: settings.decorations.map((row) =>
+                          row.id === decoration.id ? { ...row, size: value } : row,
+                        ),
+                      }))
+                    }
+                  />
+                  <Slider
+                    label="Tilt"
+                    value={decoration.rotate}
+                    min={-180}
+                    max={180}
+                    suffix="°"
+                    onChange={(value) =>
+                      apply((settings) => ({
+                        ...settings,
+                        decorations: settings.decorations.map((row) =>
+                          row.id === decoration.id ? { ...row, rotate: value } : row,
+                        ),
+                      }))
+                    }
+                  />
+                  <Slider
+                    label="Opacity"
+                    value={Math.round(decoration.opacity * 100)}
+                    min={5}
+                    max={100}
+                    suffix="%"
+                    onChange={(value) =>
+                      apply((settings) => ({
+                        ...settings,
+                        decorations: settings.decorations.map((row) =>
+                          row.id === decoration.id ? { ...row, opacity: value / 100 } : row,
+                        ),
+                      }))
+                    }
+                  />
+                  <Field label="Motion">
+                    <Select
+                      value={decoration.animation}
+                      onChange={(event) =>
+                        apply((settings) => ({
+                          ...settings,
+                          decorations: settings.decorations.map((row) =>
+                            row.id === decoration.id
+                              ? {
+                                  ...row,
+                                  animation: event.target
+                                    .value as Decoration["animation"],
+                                }
+                              : row,
+                          ),
+                        }))
+                      }
+                    >
+                      <option value="none">still</option>
+                      <option value="float">float</option>
+                      <option value="spin">spin</option>
+                      <option value="sparkle">sparkle</option>
+                    </Select>
+                  </Field>
+                </div>
+              ))
+            )}
+          </>
+        ) : null}
+
+        {panel === "effects" ? (
+          <>
+            <div className="retro-meta" style={{ marginBottom: 4 }}>
+              Maximum 2007 energy. All optional.
+            </div>
+            {(
+              [
+                ["glitterText", "glittery text shadow"],
+                ["sparkleTrail", "sparkle trail on the cursor"],
+                ["fallingHearts", "falling hearts"],
+                ["glowBorders", "glowing box borders"],
+                ["marqueeMood", "scrolling mood text"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} style={{ display: "block", fontSize: 10, marginBottom: 3 }}>
+                <input
+                  type="checkbox"
+                  checked={draft.effects[key]}
+                  onChange={(event) =>
+                    apply((settings) => ({
+                      ...settings,
+                      effects: { ...settings.effects, [key]: event.target.checked },
+                    }))
+                  }
+                />{" "}
+                {label}
+              </label>
+            ))}
+            <label style={{ display: "block", fontSize: 10 }}>
+              <input
+                type="checkbox"
+                checked={draft.layout.showMoodEmoticon}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    layout: { ...settings.layout, showMoodEmoticon: event.target.checked },
+                  }))
+                }
+              />{" "}
+              show my mood face
+            </label>
+          </>
+        ) : null}
+
+        {panel === "images" ? (
+          <>
+            <div className="retro-meta" style={{ marginBottom: 4 }}>
+              Real, openly licensed pictures from Openverse. Every result shows
+              its creator and licence — credit them on your page if you use one.
+            </div>
+            <Field label="What are you looking for?">
+              <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+                <TextInput
+                  value={imageTerm}
+                  onChange={(event) => setImageTerm(event.target.value)}
+                  placeholder="2000s glitter background"
+                  style={{ width: 220 }}
+                />
+                <Btn small variant="primary" onClick={() => void runImageSearch()}>
+                  Search
+                </Btn>
+              </div>
+            </Field>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+              {(
+                [
+                  ["background", "use as background"],
+                  ["banner", "use as banner"],
+                  ["deco", "add as decoration"],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} style={{ fontSize: 10 }}>
+                  <input
+                    type="radio"
+                    checked={imageTarget === value}
+                    onChange={() => setImageTarget(value)}
+                  />{" "}
+                  {label}
+                </label>
+              ))}
+            </div>
+            <Field label="Or paste an image link">
+              <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+                <TextInput
+                  value={urlInput}
+                  onChange={(event) => setUrlInput(event.target.value)}
+                  placeholder="https://… .gif / .png / .jpg"
+                  style={{ width: 220 }}
+                />
+                <Btn small onClick={() => void validateAndUse()}>
+                  check & use
+                </Btn>
+              </div>
+            </Field>
+            {pickedImages.length > 0 ? (
+              <div className="retro-subbox" style={{ marginBottom: 6 }}>
+                <b>Picked for the AI ({pickedImages.length})</b>
+                <div className="retro-meta">
+                  The designer will try to work these into the layout.{" "}
+                  <button
+                    type="button"
+                    className="retro-linkish"
+                    onClick={() => setPickedImages([])}
+                  >
+                    clear
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            {imageResults === null ? (
+              <div className="retro-meta">Search results appear here.</div>
+            ) : imageResults.length === 0 ? (
+              <Empty>Nothing found. Try a simpler phrase.</Empty>
+            ) : (
+              <div className="editor-image-grid">
+                {imageResults.map((result) => (
+                  <figure key={result.id}>
+                    <img src={result.thumbnail} alt={result.title} loading="lazy" />
+                    <figcaption>
+                      <b>{result.title}</b>
+                      <span className="retro-meta">
+                        {result.creator} · {result.license}
+                      </span>
+                      <span style={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+                        <Btn small onClick={() => applyImage(result.url)}>
+                          use
+                        </Btn>
+                        <Btn
+                          small
+                          onClick={() =>
+                            setPickedImages((current) =>
+                              current.includes(result.url)
+                                ? current.filter((url) => url !== result.url)
+                                : [...current, result.url].slice(0, 6),
+                            )
+                          }
+                        >
+                          {pickedImages.includes(result.url) ? "unpick" : "+ ai"}
+                        </Btn>
+                        {result.sourceUrl ? (
+                          <a
+                            href={result.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="retro-meta"
+                          >
+                            source
+                          </a>
+                        ) : null}
+                      </span>
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
+          </>
+        ) : null}
+
+        {panel === "ai" ? (
+          <>
+            {aiOn === false ? (
+              <Notice>
+                The AI designer is not configured on this deployment. Presets,
+                image search and the visual editor all work without it.
+              </Notice>
+            ) : null}
+            <div className="retro-subbox" style={{ marginBottom: 6 }}>
+              <b>Describe it, and it happens.</b>
+              <div className="retro-meta">
+                “make my profile look like a 2006 emo page”, “pink glitter with
+                butterflies”, “darker but keep the pink glitter”.
+              </div>
+            </div>
+            <Field label="What should I do?">
+              <div style={{ display: "flex", gap: 3 }}>
+                {(
+                  [
+                    ["do", "Do it for me"],
+                    ["teach", "Teach me"],
+                    ["show", "Show me"],
+                    ["code", "Edit the code"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label key={value} style={{ fontSize: 10 }}>
+                    <input
+                      type="radio"
+                      checked={mode === value}
+                      onChange={() => setMode(value)}
+                    />{" "}
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </Field>
+            <div className="editor-chat">
+              {chat.length === 0 ? (
+                <div className="retro-meta">
+                  Ask for anything. Follow-ups work — “make it darker”, “move the
+                  player left”, “explain what you changed”.
+                </div>
+              ) : (
+                chat.map((entry, index) => (
+                  <div key={index} className={`editor-chat-row ${entry.role}`}>
+                    <b>{entry.role === "you" ? "you" : "designer"}:</b>{" "}
+                    <span style={{ whiteSpace: "pre-wrap" }}>{entry.text}</span>
+                    {entry.steps && entry.steps.length > 0 ? (
+                      <ol style={{ margin: "3px 0 0", paddingLeft: 16 }}>
+                        {entry.steps.map((step, stepIndex) => (
+                          <li key={stepIndex}>{step}</li>
+                        ))}
+                      </ol>
+                    ) : null}
+                  </div>
+                ))
+              )}
+              {thinking ? (
+                <div className="editor-chat-row designer">
+                  <b>designer:</b> <i>thinking about your layout…</i>
+                </div>
+              ) : null}
+            </div>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void askAi(prompt);
+              }}
+              style={{ marginTop: 6 }}
+            >
+              <TextArea
+                rows={3}
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+                placeholder="make it look like a 2006 emo profile with a tiled black background"
+              />
+              <div
+                style={{ display: "flex", gap: 3, flexWrap: "wrap", marginTop: 3 }}
+              >
+                <Btn type="submit" small variant="primary" disabled={thinking}>
+                  {thinking ? "working…" : "Send to designer"}
+                </Btn>
+                <Btn
+                  small
+                  disabled={history.length === 0}
+                  onClick={undo}
+                  title="Undo the last change, including AI changes"
+                >
+                  undo last change
+                </Btn>
+                <Btn
+                  small
+                  onClick={() => {
+                    setChat([]);
+                  }}
+                >
+                  clear chat
+                </Btn>
+              </div>
+            </form>
+            <p className="retro-meta" style={{ marginBottom: 0 }}>
+              Your chat is saved so the designer remembers what you asked for.
+              Nothing is sent anywhere except the AI provider this site uses.
+            </p>
+          </>
+        ) : null}
+
+        {panel === "css" ? (
+          <>
+            <Notice kind="info">
+              This is the advanced view. Everything you type is cleaned and
+              scoped to your profile only — positioning tricks, imports and
+              scripts are removed for safety.
+            </Notice>
+            <Field label={`Your custom CSS (${cssText.length} characters)`}>
+              <TextArea
+                rows={12}
+                value={cssText}
+                onChange={(event) => setCssText(event.target.value)}
+                spellCheck={false}
+                style={{ fontFamily: "'Lucida Console', Monaco, monospace", fontSize: 11 }}
+                placeholder={`/* examples */\n.ms-box-header { letter-spacing: 1px; }\n.ms-profile .ms-pic img { border-color: #ff2fd0; }\n.ms-box { box-shadow: 2px 2px 0 #000; }`}
+              />
+            </Field>
+            <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+              <Btn
+                small
+                onClick={() =>
+                  apply((settings) => ({ ...settings, advancedCss: cssText }))
+                }
+              >
+                apply CSS to preview
+              </Btn>
+              <Btn
+                small
+                onClick={() => {
+                  void navigator.clipboard
+                    .writeText(cssText)
+                    .then(() => setOk("CSS copied."))
+                    .catch(() => setError("Clipboard blocked by the browser."));
+                }}
+              >
+                copy my CSS
+              </Btn>
+              <BtnLink to="/learn" small>
+                learn CSS
+              </BtnLink>
+            </div>
+            <p className="retro-meta">
+              Allowed: colours, fonts, borders, spacing, backgrounds, shadows,
+              transforms. Blocked: <code>position: fixed</code>,{" "}
+              <code>@import</code>, <code>url(javascript:…)</code>, scripts.
+            </p>
+            <Field label="The generated CSS for this layout (read only)">
+              <TextArea
+                rows={8}
+                readOnly
+                value={css}
+                style={{ fontFamily: "'Lucida Console', Monaco, monospace", fontSize: 10 }}
+              />
+            </Field>
+            <BtnLink to="/learn" small>
+              Open the CSS learning centre
+            </BtnLink>
+          </>
+        ) : null}
+      </div>
+
+      <div className="editor-publish">
+        <b>Save & share</b>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+          <Btn variant="primary" disabled={busy} onClick={saveProfile}>
+            {busy ? "saving…" : "Save to my profile"}
+          </Btn>
+          <Btn
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await navigator.clipboard.writeText(window.location.href);
+              }, "Editor link copied.")
+            }
+          >
+            Copy editor link
+          </Btn>
+          <Btn
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm("Reset your profile to the classic default?")) {
+                void run(async () => {
+                  await resetTheme({});
+                  setDraft(defaultSettings());
+                  setCssText("");
+                }, "Reset to the classic default.");
+              }
+            }}
+          >
+            Reset everything
+          </Btn>
+        </div>
+        <div style={{ marginTop: 8, display: "flex", gap: 4, flexWrap: "wrap" }}>
+          <TextInput
+            value={themeName}
+            onChange={(event) => setThemeName(event.target.value)}
+            placeholder="layout name"
+            style={{ width: 170 }}
+          />
+          <Select
+            value={themeCategory}
+            onChange={(event) => setThemeCategory(event.target.value)}
+          >
+            {THEME_CATEGORIES.map((category) => (
+              <option key={category} value={category}>
+                {category}
+              </option>
+            ))}
+          </Select>
+          <TextInput
+            value={themeTags}
+            onChange={(event) => setThemeTags(event.target.value)}
+            placeholder="tags: glitter, pink, emo"
+            style={{ width: 190 }}
+          />
+        </div>
+        <div style={{ marginTop: 4 }}>
+          <TextInput
+            value={themeDescription}
+            onChange={(event) => setThemeDescription(event.target.value)}
+            placeholder="one line about this layout"
+            style={{ width: "100%" }}
+          />
+        </div>
+        <div style={{ marginTop: 4, display: "flex", gap: 3, flexWrap: "wrap" }}>
+          <Btn small disabled={busy} onClick={publishLayout}>
+            {themeParam && profile?.themeId === themeParam
+              ? "Save & publish update"
+              : "Publish to the gallery"}
+          </Btn>
+          <BtnLink to="/themes" small>
+            See the gallery
+          </BtnLink>
+          <BtnLink to={`/profile/${session.profile.handle}`} small>
+            View my profile
+          </BtnLink>
+        </div>
+        <p className="retro-meta" style={{ margin: "4px 0 0" }}>
+          Publishing creates a gallery entry. Your profile keeps its own copy, so
+          editing it later never changes what other people installed.
+        </p>
+      </div>
+
+      {error ? <Notice>{error}</Notice> : null}
+      {ok ? <Notice kind="ok">{ok}</Notice> : null}
+    </div>
+  );
+
+  return (
+    <div>
+      <div className="retro-page-head">
+        <div>
+          <h1>Edit profile</h1>
+          <p className="retro-meta" style={{ margin: 0 }}>
+            No HTML needed. Click anything in the preview to change it, or use the
+            panels. Everything saves to your real profile.
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          <BtnLink to="/learn" small>
+            Learning centre
+          </BtnLink>
+          <BtnLink to="/themes" small>
+            Layout gallery
+          </BtnLink>
+        </div>
+      </div>
+
+      <div className="editor-layout">
+        <div style={{ flex: "0 1 380px", minWidth: 300 }}>{editor}</div>
+        <div style={{ flex: "1 1 560px", minWidth: 0 }}>{preview}</div>
+      </div>
+
+      <Box title="Stuck?">
+        <p style={{ marginTop: 0 }}>
+          Ask the <button type="button" className="retro-linkish" onClick={() => setPanel("ai")}>
+            AI designer
+          </button>{" "}
+          in plain language, or read the{" "}
+          <a href="/learn">beginner tutorials</a>. Nothing you do here can break
+          your account, and every change can be undone.
+        </p>
+        <p className="retro-meta" style={{ marginBottom: 0 }}>
+          Saved layouts are validated on the server: colours are checked, images
+          must be https, and custom CSS is restricted to a safe property list and
+          scoped to your profile.
+        </p>
+      </Box>
+    </div>
+  );
+}

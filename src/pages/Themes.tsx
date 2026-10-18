@@ -1,0 +1,274 @@
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import {
+  Btn,
+  BtnLink,
+  Empty,
+  Loading,
+  Notice,
+  Select,
+  TextInput,
+} from "@/components/retro";
+import { ThemeFrame } from "@/components/ThemeFrame";
+import {
+  THEME_CATEGORIES,
+  buildThemeCss,
+  normalizeSettings,
+} from "@/convex/lib/themeCore";
+import { timeAgo } from "@/lib/format";
+import { useSession } from "@/lib/session";
+import { useSubmit } from "@/lib/useSubmit";
+import { useMutation, useQuery } from "convex/react";
+import { useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+
+type ThemeSummary = {
+  _id: Id<"themes">;
+  name: string;
+  description: string;
+  category: string;
+  tags: string[];
+  likeCount: number;
+  favoriteCount: number;
+  installCount: number;
+  staffPick: boolean;
+  version: number;
+  remixOfName: string | null;
+  remixOfCreator: string | null;
+  updatedAt: number;
+  preview: Record<string, unknown>;
+  owner: {
+    handle: string;
+    displayName: string;
+    avatarUrl?: string;
+  } | null;
+  liked?: boolean;
+  favorited?: boolean;
+};
+
+const SORTS = [
+  { value: "trending", label: "trending now" },
+  { value: "popular", label: "most used" },
+  { value: "new", label: "newest" },
+  { value: "staff", label: "staff picks" },
+  { value: "updated", label: "recently updated" },
+];
+
+function ThemeCard({
+  theme,
+  onLike,
+  onFavorite,
+  busy,
+}: {
+  theme: ThemeSummary;
+  onLike: () => void;
+  onFavorite: () => void;
+  busy: boolean;
+}) {
+  const settings = normalizeSettings(theme.preview);
+  const css = buildThemeCss(settings);
+  return (
+    <div className="retro-box">
+      <div className="retro-box-title">
+        <span>{theme.name}</span>
+        <span style={{ fontWeight: "normal", fontSize: 10 }}>
+          {theme.category}
+        </span>
+      </div>
+      <div className="retro-box-body">
+        <Link to={`/themes/${theme._id}`} style={{ display: "block" }}>
+          <ThemeFrame settings={settings} css={css} height={200} frameHeight={640} />
+        </Link>
+        <div className="retro-meta" style={{ marginTop: 4, minHeight: 28 }}>
+          {theme.description || "No description yet."}
+        </div>
+        <div className="retro-meta">
+          by{" "}
+          {theme.owner ? (
+            <Link to={`/profile/${theme.owner.handle}`}>{theme.owner.displayName}</Link>
+          ) : (
+            "deleted member"
+          )}{" "}
+          · v{theme.version} · updated {timeAgo(theme.updatedAt)}
+        </div>
+        {theme.remixOfName ? (
+          <div className="retro-meta">
+            remix of “{theme.remixOfName}”
+            {theme.remixOfCreator ? ` by @${theme.remixOfCreator}` : ""}
+          </div>
+        ) : null}
+        <div
+          style={{
+            display: "flex",
+            gap: 2,
+            flexWrap: "wrap",
+            alignItems: "center",
+            marginTop: 4,
+          }}
+        >
+          <Btn small onClick={onLike} disabled={busy}>
+            {theme.liked ? "♥" : "♡"} {theme.likeCount}
+          </Btn>
+          <Btn small onClick={onFavorite} disabled={busy}>
+            {theme.favorited ? "★ saved" : "☆ save"}
+          </Btn>
+          <span className="retro-meta">↓ {theme.installCount} uses</span>
+          <BtnLink to={`/themes/${theme._id}`} small variant="primary">
+            Preview
+          </BtnLink>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Themes() {
+  const session = useSession();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [category, setCategory] = useState("all");
+  const [sort, setSort] = useState("trending");
+  // the search box follows ?q= until the member types their own words
+  const [termDraft, setTermDraft] = useState<string | null>(null);
+  const term = termDraft ?? params.get("q") ?? "";
+  const themes = useQuery(api.themes.gallery, { category, sort, term, limit: 24 });
+  const counts = useQuery(api.themes.categories);
+  const toggleLike = useMutation(api.themes.toggleLike);
+  const toggleFavorite = useMutation(api.themes.toggleFavorite);
+  const { busy, error, run } = useSubmit();
+
+  return (
+    <div>
+      <div className="retro-page-head">
+        <div>
+          <h1>Layout gallery</h1>
+          <p className="retro-meta" style={{ margin: 0 }}>
+            {themes ? `${themes.length} layouts` : "loading"} · install any of
+            them, then make it yours. Credit stays with the creator.
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          {session.profile ? (
+            <BtnLink to="/editor" variant="primary" small>
+              Make a layout
+            </BtnLink>
+          ) : (
+            <BtnLink to="/signup" variant="primary" small>
+              Sign up to install
+            </BtnLink>
+          )}
+          <BtnLink to="/learn" small>
+            Learn CSS
+          </BtnLink>
+        </div>
+      </div>
+
+      <div className="retro-box">
+        <div className="retro-box-title">
+          <span>Find a look</span>
+        </div>
+        <div className="retro-box-body">
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+            <TextInput
+              value={term}
+              onChange={(event) => setTermDraft(event.target.value)}
+              placeholder="search layouts, tags, moods…"
+              style={{ width: 240 }}
+            />
+            <Select value={category} onChange={(event) => setCategory(event.target.value)}>
+              <option value="all">all categories</option>
+              {THEME_CATEGORIES.map((choice) => (
+                <option key={choice} value={choice}>
+                  {choice}
+                  {counts ? ` (${counts.find((row) => row.category === choice)?.count ?? 0})` : ""}
+                </option>
+              ))}
+            </Select>
+            <Select value={sort} onChange={(event) => setSort(event.target.value)}>
+              {SORTS.map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  {choice.label}
+                </option>
+              ))}
+            </Select>
+            <span className="retro-meta" style={{ alignSelf: "center" }}>
+              {term.trim() ? `matching “${term.trim()}”` : "every layout is free"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {error ? <Notice>{error}</Notice> : null}
+
+      {themes === undefined ? (
+        <Loading what="layouts" />
+      ) : themes.length === 0 ? (
+        <Empty>
+          Nothing matched. Try “all categories”, or{" "}
+          <Link to="/editor">make the first one</Link>.
+        </Empty>
+      ) : (
+        <>
+          {sort === "staff" || sort === "trending" ? (
+            <div className="retro-staff-row">
+              <b>Editor's picks:</b>{" "}
+              {themes.filter((theme) => theme.staffPick).length > 0
+                ? themes
+                    .filter((theme) => theme.staffPick)
+                    .slice(0, 3)
+                    .map((theme, index) => (
+                      <span key={theme._id}>
+                        {index > 0 ? " · " : ""}
+                        <Link to={`/themes/${theme._id}`}>{theme.name}</Link>
+                      </span>
+                    ))
+                : "the community decides this week."}
+            </div>
+          ) : null}
+          <div className="retro-grid-3">
+            {themes.map((theme) => (
+              <ThemeCard
+                key={theme._id}
+                theme={theme as ThemeSummary}
+                busy={busy}
+                onLike={() => {
+                  if (!session.profile) {
+                    navigate("/login?returnTo=/themes");
+                    return;
+                  }
+                  void run(() => toggleLike({ themeId: theme._id }));
+                }}
+                onFavorite={() => {
+                  if (!session.profile) {
+                    navigate("/login?returnTo=/themes");
+                    return;
+                  }
+                  void run(() => toggleFavorite({ themeId: theme._id }));
+                }}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="retro-box" style={{ marginTop: 10 }}>
+        <div className="retro-box-title">
+          <span>Publish your own</span>
+        </div>
+        <div className="retro-box-body">
+          <p style={{ marginTop: 0 }}>
+            Every layout you build in the editor can be published here. Your
+            profile stays separate — editing your own copy never changes the
+            version other people installed.
+          </p>
+          <BtnLink to="/editor" small variant="primary">
+            Open the editor
+          </BtnLink>{" "}
+          <BtnLink to="/me" small>
+            My layouts
+          </BtnLink>
+        </div>
+      </div>
+    </div>
+  );
+}

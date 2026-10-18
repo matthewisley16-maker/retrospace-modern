@@ -1,35 +1,70 @@
 import { Toaster } from "@/components/ui/sonner";
-import { RequireAuth } from "@/components/RequireAuth";
+import { Shell } from "@/components/Shell";
+import { RequireUser } from "@/components/RequireUser";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
 import React, { StrictMode, useEffect, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import {
+  BrowserRouter,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router";
 import "./index.css";
 
-// Lazy load route components for better code splitting
-const Landing = lazy(() => import("./pages/Landing.tsx"));
-const AuthPage = lazy(() => import("./pages/Auth.tsx"));
-const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
-const Home = lazy(() => import("./pages/app/Home.tsx"));
-const ScenePage = lazy(() => import("./pages/app/Scene.tsx"));
-const Bulletins = lazy(() => import("./pages/app/Bulletins.tsx"));
-const EditProfile = lazy(() => import("./pages/app/EditProfile.tsx"));
-const ProfileView = lazy(() => import("./pages/app/ProfileView.tsx"));
+const Home = lazy(() => import("./pages/Home.tsx"));
+const Login = lazy(() => import("./pages/Login.tsx"));
+const Signup = lazy(() => import("./pages/Signup.tsx"));
+const Browse = lazy(() => import("./pages/Browse.tsx"));
+const Search = lazy(() => import("./pages/Search.tsx"));
+const Friends = lazy(() => import("./pages/Friends.tsx"));
+const Messages = lazy(() => import("./pages/Messages.tsx"));
+const Bulletins = lazy(() => import("./pages/Bulletins.tsx"));
+const Blogs = lazy(() => import("./pages/Blogs.tsx"));
+const BlogPost = lazy(() => import("./pages/BlogPost.tsx"));
+const Groups = lazy(() => import("./pages/Groups.tsx"));
+const Group = lazy(() => import("./pages/Group.tsx"));
+const Events = lazy(() => import("./pages/Events.tsx"));
+const Music = lazy(() => import("./pages/Music.tsx"));
+const Videos = lazy(() => import("./pages/Videos.tsx"));
+const Themes = lazy(() => import("./pages/Themes.tsx"));
+const ThemeDetail = lazy(() => import("./pages/ThemeDetail.tsx"));
+const Creator = lazy(() => import("./pages/Creator.tsx"));
+const Editor = lazy(() => import("./pages/Editor.tsx"));
+const Learn = lazy(() => import("./pages/Learn.tsx"));
+const Moderation = lazy(() => import("./pages/Moderation.tsx"));
+const Settings = lazy(() => import("./pages/Settings.tsx"));
+const Me = lazy(() => import("./pages/Me.tsx"));
+const Profile = lazy(() => import("./pages/Profile.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
-// Simple loading fallback for route transitions
 function RouteLoading() {
   return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="animate-pulse text-muted-foreground">Loading...</div>
+    <div className="retro-box">
+      <div className="retro-box-title">
+        <span>Loading</span>
+      </div>
+      <div className="retro-box-body">
+        Loading… <span className="retro-meta">(56k modem noises)</span>
+      </div>
     </div>
   );
 }
 
-/** Silent error boundary — if VlyToolbar crashes it renders nothing instead of
- *  crashing the whole app (e.g. hook errors in the browser runtime). */
+/** Every page sits inside the 2006 shell: hello bar, logo, blue nav, footer. */
+function ShellLayout() {
+  return (
+    <Shell>
+      <Suspense fallback={<RouteLoading />}>
+        <Outlet />
+      </Suspense>
+    </Shell>
+  );
+}
+
 class ToolbarErrorBoundary extends React.Component<
   { children: React.ReactNode },
   { hasError: boolean }
@@ -65,17 +100,27 @@ class RootErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-background text-foreground p-6">
-          <div className="max-w-lg text-center">
-            <p className="text-sm font-semibold">Preview runtime error</p>
-            <p className="mt-2 text-xs text-muted-foreground break-words">
-              {this.state.message}
-            </p>
-            {this.state.stack && (
-              <pre className="mt-3 text-left text-[10px] leading-4 text-muted-foreground/80 max-h-40 overflow-auto rounded border border-border/60 p-2">
+        <div style={{ padding: 16, fontFamily: "Verdana, sans-serif", fontSize: 12 }}>
+          <div className="retro-box">
+            <div className="retro-box-title">
+              <span>Something broke</span>
+            </div>
+            <div className="retro-box-body">
+              <p style={{ marginTop: 0 }}>{this.state.message}</p>
+              <pre
+                style={{
+                  fontSize: 10,
+                  maxHeight: 180,
+                  overflow: "auto",
+                  background: "#f7f7f7",
+                  border: "1px solid #cccccc",
+                  padding: 6,
+                }}
+              >
                 {this.state.stack}
               </pre>
-            )}
+              <a href="/">Go back home</a>
+            </div>
           </div>
         </div>
       );
@@ -85,8 +130,6 @@ class RootErrorBoundary extends React.Component<
 }
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
-
-
 
 function RouteSyncer() {
   const location = useLocation();
@@ -111,7 +154,6 @@ function RouteSyncer() {
   return null;
 }
 
-
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <RootErrorBoundary>
@@ -121,30 +163,97 @@ createRoot(document.getElementById("root")!).render(
       <ConvexAuthProvider client={convex}>
         <BrowserRouter>
           <RouteSyncer />
-          <Suspense fallback={<RouteLoading />}>
-            <Routes>
-              <Route path="/" element={<Landing />} />
+          <Routes>
+            <Route element={<ShellLayout />}>
+              <Route path="/" element={<Home />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
+              <Route path="/browse" element={<Browse />} />
+              <Route path="/search" element={<Search />} />
               <Route
-                path="/auth"
-                element={<AuthPage redirectAfterAuth="/dashboard" />}
+                path="/friends"
+                element={
+                  <RequireUser
+                    title="Friends & Top 8"
+                    description="Your friends, requests and Top 8 live here. Log in to arrange them."
+                  >
+                    <Friends />
+                  </RequireUser>
+                }
               />
               <Route
-                path="/dashboard"
+                path="/messages"
                 element={
-                  <RequireAuth>
-                    <Dashboard />
-                  </RequireAuth>
+                  <RequireUser
+                    title="Mail"
+                    description="Private messages are only visible to the people in the conversation."
+                  >
+                    <Messages />
+                  </RequireUser>
                 }
-              >
-                <Route index element={<Home />} />
-                <Route path="scene" element={<ScenePage />} />
-                <Route path="bulletins" element={<Bulletins />} />
-                <Route path="me" element={<EditProfile />} />
-                <Route path="u/:handle" element={<ProfileView />} />
-              </Route>
+              />
+              <Route path="/bulletins" element={<Bulletins />} />
+              <Route path="/blogs" element={<Blogs />} />
+              <Route path="/blogs/:postId" element={<BlogPost />} />
+              <Route path="/groups" element={<Groups />} />
+              <Route path="/groups/:groupId" element={<Group />} />
+              <Route path="/events" element={<Events />} />
+              <Route path="/music" element={<Music />} />
+              <Route path="/videos" element={<Videos />} />
+              <Route path="/themes" element={<Themes />} />
+              <Route path="/themes/:themeId" element={<ThemeDetail />} />
+              <Route path="/creator/:handle" element={<Creator />} />
+              <Route
+                path="/editor"
+                element={
+                  <RequireUser
+                    title="Edit profile"
+                    description="The layout editor saves to your own profile, so it needs an account."
+                  >
+                    <Editor />
+                  </RequireUser>
+                }
+              />
+              <Route path="/learn" element={<Learn />} />
+              <Route
+                path="/moderation"
+                element={
+                  <RequireUser
+                    title="Moderation queue"
+                    description="Reports about profiles, layouts and posts are reviewed by signed-in members."
+                  >
+                    <Moderation />
+                  </RequireUser>
+                }
+              />
+              <Route
+                path="/settings"
+                element={
+                  <RequireUser
+                    title="Account settings"
+                    description="Change your details, privacy, photos and account here."
+                  >
+                    <Settings />
+                  </RequireUser>
+                }
+              />
+              <Route
+                path="/me"
+                element={
+                  <RequireUser
+                    title="My page"
+                    description="Your profile, layouts and notifications live here."
+                  >
+                    <Me />
+                  </RequireUser>
+                }
+              />
+              <Route path="/profile/:handle" element={<Profile />} />
+              <Route path="/u/:handle" element={<Profile />} />
+              <Route path="/:handle" element={<Profile />} />
               <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Suspense>
+            </Route>
+          </Routes>
         </BrowserRouter>
         <Toaster />
       </ConvexAuthProvider>

@@ -1,6 +1,7 @@
 import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { Infer, v } from "convex/values";
+import { themeSettingsValidator } from "./lib/themeCore";
 
 // default user roles. can add / remove based on the project as needed
 export const ROLES = {
@@ -16,7 +17,7 @@ export const roleValidator = v.union(
 );
 export type Role = Infer<typeof roleValidator>;
 
-// the scenes you can claim on your profile
+// the scene tags still used by the seeded classics
 export const sceneValidator = v.union(
   v.literal("emo"),
   v.literal("scene"),
@@ -29,7 +30,6 @@ export const sceneValidator = v.union(
 );
 export type Scene = Infer<typeof sceneValidator>;
 
-// profile accent colors (used for the avatar gradient + highlights)
 export const accentValidator = v.union(
   v.literal("rose"),
   v.literal("violet"),
@@ -39,6 +39,46 @@ export const accentValidator = v.union(
   v.literal("cyan"),
 );
 export type Accent = Infer<typeof accentValidator>;
+
+export const privacyValidator = v.object({
+  profilePublic: v.boolean(),
+  showOnlineStatus: v.boolean(),
+  allowComments: v.boolean(),
+  commentsFriendsOnly: v.boolean(),
+  allowFriendRequests: v.boolean(),
+  showTop8: v.boolean(),
+  showTestimonials: v.boolean(),
+  showFavoriteThings: v.boolean(),
+});
+
+export const profileSongValidator = v.object({
+  title: v.string(),
+  artist: v.string(),
+  url: v.optional(v.string()),
+  storageId: v.optional(v.id("_storage")),
+});
+
+export const themeCategoryValidator = v.union(
+  v.literal("classic"),
+  v.literal("emo"),
+  v.literal("scene"),
+  v.literal("goth"),
+  v.literal("punk"),
+  v.literal("indie"),
+  v.literal("grunge"),
+  v.literal("y2k"),
+  v.literal("cyber"),
+  v.literal("anime"),
+  v.literal("glitter"),
+  v.literal("pink"),
+  v.literal("pastel"),
+  v.literal("dark"),
+  v.literal("romantic"),
+  v.literal("music"),
+  v.literal("gaming"),
+  v.literal("kawaii"),
+  v.literal("vintage"),
+);
 
 const schema = defineSchema(
   {
@@ -56,13 +96,15 @@ const schema = defineSchema(
       role: v.optional(roleValidator), // role of the user. do not remove
     }).index("email", ["email"]), // index for the email. do not remove or modify
 
-    // one public profile per member
+    /* ---------------------------------------------------------------- */
+    /*  Profiles (handle === the /username profile URL)                 */
+    /* ---------------------------------------------------------------- */
     profiles: defineTable({
-      userId: v.optional(v.id("users")), // absent for seeded scene profiles
-      handle: v.string(),
+      userId: v.optional(v.id("users")),
+      handle: v.string(), // the username in your profile URL
       displayName: v.string(),
-      headline: v.string(), // the mood line
-      bio: v.string(),
+      headline: v.string(), // the mood line, e.g. "~*~ i'm fine ~*~"
+      bio: v.string(), // about me
       scene: sceneValidator,
       accent: accentValidator,
       songTitle: v.string(),
@@ -70,43 +112,303 @@ const schema = defineSchema(
       isDemo: v.boolean(),
       createdAt: v.number(),
       lastActiveAt: v.number(),
+
+      // classic profile fields
+      moodEmoticon: v.optional(v.string()),
+      gender: v.optional(v.string()),
+      age: v.optional(v.number()),
+      location: v.optional(v.string()),
+      avatarUrl: v.optional(v.string()),
+      avatarStorageId: v.optional(v.id("_storage")),
+      bannerUrl: v.optional(v.string()),
+      whoIdLikeToMeet: v.optional(v.string()),
+      interests: v.optional(v.string()),
+      favoriteMusic: v.optional(v.string()),
+      favoriteMovies: v.optional(v.string()),
+      favoriteTv: v.optional(v.string()),
+      favoriteBooks: v.optional(v.string()),
+      heroes: v.optional(v.string()),
+      profileSong: v.optional(profileSongValidator),
+      playlist: v.optional(
+        v.array(
+          v.object({
+            title: v.string(),
+            artist: v.string(),
+            url: v.optional(v.string()),
+            storageId: v.optional(v.id("_storage")),
+          }),
+        ),
+      ),
+
+      // customization
+      themeId: v.optional(v.id("themes")),
+      themeCss: v.optional(v.string()),
+      themeSettings: v.optional(themeSettingsValidator),
+
+      profileViews: v.optional(v.number()),
+      privacy: v.optional(privacyValidator),
     })
       .index("by_userId", ["userId"])
-      .index("by_handle", ["handle"]),
+      .index("by_handle", ["handle"])
+      .index("by_created", ["createdAt"])
+      .index("by_lastActive", ["lastActiveAt"]),
 
-    // a friendship record per direction; accepted records are created in pairs
+    /* ---------------------------------------------------------------- */
+    /*  Friendships (one record per direction, accepted pairs are 1:1)   */
+    /* ---------------------------------------------------------------- */
     friendships: defineTable({
       fromProfileId: v.id("profiles"),
       toProfileId: v.id("profiles"),
       status: v.union(v.literal("pending"), v.literal("accepted")),
-      pinned: v.boolean(), // pinned by `from` into their Top 8
+      pinned: v.boolean(), // legacy flag, superseded by rank
+      rank: v.optional(v.number()), // Top 8 position 1..8
       createdAt: v.number(),
     })
       .index("by_from", ["fromProfileId"])
       .index("by_to", ["toProfileId"]),
 
-    // comments left on a profile wall
+    /* ---------------------------------------------------------------- */
+    /*  Social interaction                                              */
+    /* ---------------------------------------------------------------- */
     wallPosts: defineTable({
-      profileId: v.id("profiles"), // wall owner
+      profileId: v.id("profiles"),
       authorProfileId: v.id("profiles"),
       body: v.string(),
       createdAt: v.number(),
     }).index("by_profile", ["profileId", "createdAt"]),
 
-    // site-wide bulletin board posts
+    comments: defineTable({
+      profileId: v.id("profiles"), // whose profile the comment lives on
+      authorProfileId: v.id("profiles"),
+      body: v.string(),
+      parentId: v.optional(v.id("comments")),
+      createdAt: v.number(),
+    }).index("by_profile", ["profileId", "createdAt"]),
+
+    testimonials: defineTable({
+      profileId: v.id("profiles"), // who the testimonial is about
+      authorProfileId: v.id("profiles"),
+      body: v.string(),
+      approved: v.boolean(),
+      createdAt: v.number(),
+    }).index("by_profile", ["profileId", "createdAt"]),
+
+    messages: defineTable({
+      fromProfileId: v.id("profiles"),
+      toProfileId: v.id("profiles"),
+      subject: v.string(),
+      body: v.string(),
+      readAt: v.optional(v.number()),
+      deletedBySender: v.boolean(),
+      deletedByRecipient: v.boolean(),
+      createdAt: v.number(),
+    })
+      .index("by_to", ["toProfileId", "createdAt"])
+      .index("by_from", ["fromProfileId", "createdAt"]),
+
+    notifications: defineTable({
+      profileId: v.id("profiles"),
+      kind: v.union(
+        v.literal("comment"),
+        v.literal("testimonial"),
+        v.literal("friend_request"),
+        v.literal("friend_accept"),
+        v.literal("message"),
+        v.literal("bulletin"),
+        v.literal("theme"),
+      ),
+      text: v.string(),
+      href: v.string(),
+      actorProfileId: v.optional(v.id("profiles")),
+      readAt: v.optional(v.number()),
+      createdAt: v.number(),
+    }).index("by_profile", ["profileId", "createdAt"]),
+
     bulletins: defineTable({
       authorProfileId: v.id("profiles"),
       title: v.string(),
       body: v.string(),
       mood: v.string(),
+      // optional so bulletins written before this field existed stay public
+      visibility: v.optional(
+        v.union(v.literal("public"), v.literal("friends")),
+      ),
       createdAt: v.number(),
     }).index("by_created", ["createdAt"]),
 
-    // tiny key/value table so seeded demo content is only inserted once
+    /* ---------------------------------------------------------------- */
+    /*  Blogs, groups, events                                           */
+    /* ---------------------------------------------------------------- */
+    blogPosts: defineTable({
+      authorProfileId: v.id("profiles"),
+      title: v.string(),
+      body: v.string(),
+      mood: v.string(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_author", ["authorProfileId", "createdAt"])
+      .index("by_created", ["createdAt"]),
+
+    blogComments: defineTable({
+      postId: v.id("blogPosts"),
+      authorProfileId: v.id("profiles"),
+      body: v.string(),
+      createdAt: v.number(),
+    }).index("by_post", ["postId", "createdAt"]),
+
+    groups: defineTable({
+      ownerProfileId: v.id("profiles"),
+      name: v.string(),
+      tagline: v.string(),
+      description: v.string(),
+      category: v.string(),
+      memberCount: v.number(),
+      createdAt: v.number(),
+    })
+      .index("by_created", ["createdAt"])
+      .index("by_category", ["category"]),
+
+    groupMembers: defineTable({
+      groupId: v.id("groups"),
+      profileId: v.id("profiles"),
+      role: v.union(v.literal("owner"), v.literal("member")),
+      createdAt: v.number(),
+    })
+      .index("by_group", ["groupId"])
+      .index("by_profile", ["profileId"]),
+
+    groupPosts: defineTable({
+      groupId: v.id("groups"),
+      authorProfileId: v.id("profiles"),
+      subject: v.string(),
+      body: v.string(),
+      createdAt: v.number(),
+    }).index("by_group", ["groupId", "createdAt"]),
+
+    events: defineTable({
+      hostProfileId: v.id("profiles"),
+      title: v.string(),
+      description: v.string(),
+      location: v.string(),
+      startsAt: v.number(),
+      createdAt: v.number(),
+      attendeeCount: v.number(),
+    }).index("by_starts", ["startsAt"]),
+
+    eventAttendees: defineTable({
+      eventId: v.id("events"),
+      profileId: v.id("profiles"),
+      createdAt: v.number(),
+    })
+      .index("by_event", ["eventId"])
+      .index("by_profile", ["profileId"]),
+
+    /* ---------------------------------------------------------------- */
+    /*  Themes / layouts                                                */
+    /* ---------------------------------------------------------------- */
+    themes: defineTable({
+      ownerProfileId: v.id("profiles"),
+      name: v.string(),
+      description: v.string(),
+      category: themeCategoryValidator,
+      tags: v.array(v.string()),
+      settings: themeSettingsValidator,
+      css: v.string(),
+      published: v.boolean(),
+      staffPick: v.boolean(),
+      likeCount: v.number(),
+      favoriteCount: v.number(),
+      installCount: v.number(),
+      remixOf: v.optional(v.id("themes")),
+      remixOfName: v.optional(v.string()),
+      remixOfCreator: v.optional(v.string()),
+      version: v.number(),
+      isDemo: v.boolean(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_owner", ["ownerProfileId", "updatedAt"])
+      .index("by_gallery", ["published", "updatedAt"])
+      .index("by_category", ["category", "updatedAt"]),
+
+    themeVersions: defineTable({
+      themeId: v.id("themes"),
+      version: v.number(),
+      note: v.string(),
+      css: v.string(),
+      settings: themeSettingsValidator,
+      createdAt: v.number(),
+    }).index("by_theme", ["themeId", "version"]),
+
+    themeLikes: defineTable({
+      themeId: v.id("themes"),
+      profileId: v.id("profiles"),
+      createdAt: v.number(),
+    })
+      .index("by_theme", ["themeId"])
+      .index("by_profile", ["profileId"]),
+
+    themeFavorites: defineTable({
+      themeId: v.id("themes"),
+      profileId: v.id("profiles"),
+      createdAt: v.number(),
+    })
+      .index("by_theme", ["themeId"])
+      .index("by_profile", ["profileId"]),
+
+    themeInstalls: defineTable({
+      themeId: v.id("themes"),
+      profileId: v.id("profiles"),
+      copiedThemeId: v.id("themes"),
+      createdAt: v.number(),
+    })
+      .index("by_theme", ["themeId"])
+      .index("by_profile", ["profileId"]),
+
+    /* ---------------------------------------------------------------- */
+    /*  Safety + housekeeping                                           */
+    /* ---------------------------------------------------------------- */
+    blocks: defineTable({
+      blockerProfileId: v.id("profiles"),
+      blockedProfileId: v.id("profiles"),
+      createdAt: v.number(),
+    })
+      .index("by_blocker", ["blockerProfileId"])
+      .index("by_blocked", ["blockedProfileId"]),
+
+    reports: defineTable({
+      reporterProfileId: v.id("profiles"),
+      targetKind: v.union(
+        v.literal("profile"),
+        v.literal("theme"),
+        v.literal("comment"),
+        v.literal("message"),
+        v.literal("bulletin"),
+      ),
+      targetId: v.string(),
+      reason: v.string(),
+      resolved: v.boolean(),
+      createdAt: v.number(),
+    }).index("by_created", ["createdAt"]),
+
+    rateLimits: defineTable({
+      key: v.string(),
+      count: v.number(),
+      windowStart: v.number(),
+    }).index("by_key", ["key"]),
+
+    aiMessages: defineTable({
+      profileId: v.id("profiles"),
+      role: v.union(v.literal("user"), v.literal("assistant")),
+      content: v.string(),
+      createdAt: v.number(),
+    }).index("by_profile", ["profileId", "createdAt"]),
+
     meta: defineTable({
       key: v.string(),
       value: v.number(),
-    }).index("by_key", ["key"])
+    }).index("by_key", ["key"]),
   },
   {
     schemaValidation: false,

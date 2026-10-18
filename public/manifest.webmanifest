@@ -1,11 +1,11 @@
 {
-  "name": "MYSPACE — the scene, rebuilt",
-  "short_name": "MYSPACE",
-  "description": "A modern home for the emo, scene, goth and mall-punk kids who never logged off.",
+  "name": "RetroSpace — a place for friends",
+  "short_name": "RetroSpace",
+  "description": "Classic 2006-style profiles you can decorate, Top 8 friends, comments, mail, music and a community layout library.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0a0c",
-  "theme_color": "#0a0a0c",
+  "background_color": "#e5e5e5",
+  "theme_color": "#003366",
   "icons": [
     {
       "src": "/logo.svg",

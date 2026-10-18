@@ -1,38 +1,38 @@
-import { Wordmark } from "@/components/social";
-import { Button } from "@/components/ui/button";
-import { motion } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
+import { Box, BtnLink } from "@/components/retro";
 import { Link } from "react-router";
 
 export default function NotFound() {
   return (
-    <motion.main
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.4 }}
-      className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 text-center"
-    >
-      <div className="pointer-events-none absolute inset-0 scene-grid opacity-30 [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
-      <div className="relative">
-        <Wordmark />
-        <p className="mt-10 font-mono text-[10px] tracking-[0.24em] text-muted-foreground uppercase">
-          error 404 · profile not found
-        </p>
-        <h1 className="mt-4 text-5xl font-semibold tracking-[-0.04em] sm:text-7xl">
-          This page has{" "}
-          <span className="font-display italic text-primary">left the scene.</span>
-        </h1>
-        <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
-          Either the link is broken or someone deleted their profile in a
-          dramatic moment. It happens.
-        </p>
-        <Button asChild className="mt-7 gap-2 rounded-full px-6">
-          <Link to="/">
-            <ArrowLeft className="size-4" />
-            Back to the scene
-          </Link>
-        </Button>
-      </div>
-    </motion.main>
+    <div>
+      <Box title="404 — page not found">
+        <div style={{ padding: 6 }}>
+          <p style={{ marginTop: 0, fontSize: 14, fontWeight: "bold" }}>
+            This page has left the scene.
+          </p>
+          <p style={{ marginTop: 0 }}>
+            Either the link is broken, or someone deleted their profile in a
+            dramatic moment. It happens.
+          </p>
+          <p className="retro-meta">
+            Error 404 · the page you asked for does not exist on RetroSpace.
+          </p>
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
+            <BtnLink to="/" variant="primary" small>
+              Back to home
+            </BtnLink>
+            <BtnLink to="/browse" small>
+              Browse members
+            </BtnLink>
+            <BtnLink to="/themes" small>
+              Layout gallery
+            </BtnLink>
+          </div>
+          <p style={{ marginBottom: 0, marginTop: 8 }}>
+            Looking for a specific person? Try{" "}
+            <Link to="/search">searching for them</Link>.
+          </p>
+        </div>
+      </Box>
+    </div>
   );
 }
