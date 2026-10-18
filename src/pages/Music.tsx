@@ -27,6 +27,7 @@ export default function Music() {
   const clearProfileSong = useMutation(api.profiles.clearProfileSong);
   const setProfileSongHidden = useMutation(api.profiles.setProfileSongHidden);
   const setMusicAutoplay = useMutation(api.profiles.setMusicAutoplay);
+  const setPlayerControls = useMutation(api.profiles.setPlayerControls);
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
   const uploadImage = useMutation(api.profiles.uploadImage);
   const { busy, error, ok, run, setError, setOk } = useSubmit();
@@ -46,6 +47,8 @@ export default function Music() {
   const selected = profile?.profileSong ?? null;
   const hidden = profile?.profileSongHidden ?? false;
   const autoplay = profile?.musicAutoplay ?? false;
+  // saved with the theme, so it travels with the layout the way skins do
+  const showControls = profile?.settings?.musicPlayer.controls ?? true;
 
   const tracks: Track[] = library.map((track) => ({
     title: track.title,
@@ -178,15 +181,22 @@ export default function Music() {
                     {hidden
                       ? "The player is hidden on your profile — the song is still saved."
                       : autoplay
-                        ? "Visitors hear it as soon as your profile opens, when their browser allows it."
-                        : "Playing on your profile now. Visitors press play themselves."}
+                        ? showControls
+                          ? "Visitors hear it as soon as your profile opens, when their browser allows it."
+                          : "Visitors hear it as soon as your profile opens — the cover and song info, no buttons."
+                        : showControls
+                          ? "Playing on your profile now. Visitors press play themselves."
+                          : "No play button on your profile — switch to \u201cStart my song automatically\u201d or nobody can hear it."}
                   </div>
                   <div className="retro-subbox" style={{ marginBottom: 5 }}>
                     <b>When someone opens my profile</b>
                     <div className="retro-meta" style={{ marginBottom: 3 }}>
                       Most browsers only allow sound after a visitor has used the
                       site. If they block it, the player stays on the page ready
-                      for one press of play.
+                      for one press of play
+                      {showControls
+                        ? "."
+                        : " — with the buttons turned off, the cover is the one thing left to click."}
                     </div>
                     <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                       <Btn
@@ -214,6 +224,43 @@ export default function Music() {
                         }
                       >
                         {!autoplay ? "● " : ""}Wait for them to press play
+                      </Btn>
+                    </div>
+                  </div>
+                  <div className="retro-subbox" style={{ marginBottom: 5 }}>
+                    <b>What the player looks like</b>
+                    <div className="retro-meta" style={{ marginBottom: 3 }}>
+                      The cover and the song info stay either way — title,
+                      artist, album and year. Turning the controls off removes
+                      play/pause and the volume slider, so the song just plays
+                      (and shows its own progress line).
+                    </div>
+                    <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+                      <Btn
+                        small
+                        aria-pressed={showControls}
+                        disabled={busy}
+                        onClick={() =>
+                          run(
+                            () => setPlayerControls({ controls: true }),
+                            "The full player is back — play/pause, seek and volume.",
+                          )
+                        }
+                      >
+                        {showControls ? "● " : ""}Full controls
+                      </Btn>
+                      <Btn
+                        small
+                        aria-pressed={!showControls}
+                        disabled={busy}
+                        onClick={() =>
+                          run(
+                            () => setPlayerControls({ controls: false }),
+                            "Cover and song info only — no play/pause or volume.",
+                          )
+                        }
+                      >
+                        {!showControls ? "● " : ""}Cover and song info only
                       </Btn>
                     </div>
                   </div>

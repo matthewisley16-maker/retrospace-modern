@@ -15,6 +15,18 @@ export type SiteTheme = "light" | "dark";
 
 export const SITE_THEME_KEY = "freeretro:site-theme";
 
+/** What the visitor's operating system asked for, when we can tell. */
+function systemPrefersDark(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  try {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  } catch {
+    return false;
+  }
+}
+
 export function readStoredSiteTheme(): SiteTheme {
   if (typeof window === "undefined") return "light";
   try {
@@ -23,7 +35,9 @@ export function readStoredSiteTheme(): SiteTheme {
   } catch {
     // private mode / storage disabled: fall back to the default
   }
-  return "light";
+  // nothing chosen yet: start dark for people whose computer is dark, so the
+  // site matches the browser instead of glaring white at them
+  return systemPrefersDark() ? "dark" : "light";
 }
 
 export function applySiteTheme(theme: SiteTheme) {

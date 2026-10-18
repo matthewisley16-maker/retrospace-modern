@@ -22,6 +22,7 @@ export function MusicPlayer({
   skin = "classic",
   compact,
   autoPlay,
+  controls = true,
 }: {
   tracks: Track[];
   label?: string;
@@ -29,7 +30,15 @@ export function MusicPlayer({
   compact?: boolean;
   /** the member asked for the song to start as soon as the page opens */
   autoPlay?: boolean;
+  /**
+   * false is the "cover and song info only" player: the artwork, title, album
+   * and the dancing bars stay, but there is no play/pause, seek or volume —
+   * the song is meant to start on its own. The artwork can still be clicked
+   * once if a browser blocks that automatic start.
+   */
+  controls?: boolean;
 }) {
+  const bare = !controls;
   const audio = useRef<HTMLAudioElement>(null);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -146,7 +155,27 @@ export function MusicPlayer({
       }}
     >
       <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
-        <div className="ms-player-cover" style={{ borderColor: colors.border }}>
+        <div
+          className="ms-player-cover"
+          style={{ borderColor: colors.border, cursor: bare && !playing ? "pointer" : undefined }}
+          {...(bare
+            ? {
+                role: "button" as const,
+                tabIndex: playing ? -1 : 0,
+                "aria-label": playing ? "Now playing" : "Play the song",
+                onClick: () => {
+                  if (!playing) toggle();
+                },
+                onKeyDown: (event: React.KeyboardEvent) => {
+                  if (playing) return;
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    toggle();
+                  }
+                },
+              }
+            : {})}
+        >
           {track?.artworkUrl ? (
             <img src={track.artworkUrl} alt="" loading="lazy" />
           ) : (
@@ -167,18 +196,22 @@ export function MusicPlayer({
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}>
-            <button
-              type="button"
-              onClick={toggle}
-              className="ms-player-btn"
-              style={{ color: colors.fg }}
-              aria-label={playing ? "Pause" : "Play"}
-            >
-              {playing ? "❚❚" : "▶"}
-            </button>
-            <span style={{ fontSize: 10, minWidth: 60 }}>
-              {formatTime(progress)} / {formatTime(duration)}
-            </span>
+            {bare ? null : (
+              <button
+                type="button"
+                onClick={toggle}
+                className="ms-player-btn"
+                style={{ color: colors.fg }}
+                aria-label={playing ? "Pause" : "Play"}
+              >
+                {playing ? "❚❚" : "▶"}
+              </button>
+            )}
+            {bare ? null : (
+              <span style={{ fontSize: 10, minWidth: 60 }}>
+                {formatTime(progress)} / {formatTime(duration)}
+              </span>
+            )}
             {/* the little dancing bars: alive while the song plays */}
             <span
               className={`ms-viz ${playing ? "is-playing" : ""}`}
@@ -195,45 +228,63 @@ export function MusicPlayer({
                 />
               ))}
             </span>
+            {bare && playing ? (
+              <span style={{ fontSize: 9, marginLeft: "auto" }}>now playing…</span>
+            ) : null}
           </div>
 
-          <input
-            type="range"
-            className="ms-player-seek"
-            min={0}
-            max={duration || 0}
-            step={0.1}
-            value={Math.min(progress, duration || 0)}
-            disabled={!duration}
-            onChange={(event) => {
-              const element = audio.current;
-              const next = Number(event.target.value);
-              setProgress(next);
-              if (element) element.currentTime = next;
-            }}
-            aria-label="Seek"
-          />
+          {bare ? (
+            // a plain progress line: it shows where the song is, it is not a control
+            <div className="ms-player-bar" aria-hidden="true">
+              <span
+                style={{
+                  width: `${
+                    duration > 0 ? Math.min(100, (progress / duration) * 100) : 0
+                  }%`,
+                }}
+              />
+            </div>
+          ) : (
+            <input
+              type="range"
+              className="ms-player-seek"
+              min={0}
+              max={duration || 0}
+              step={0.1}
+              value={Math.min(progress, duration || 0)}
+              disabled={!duration}
+              onChange={(event) => {
+                const element = audio.current;
+                const next = Number(event.target.value);
+                setProgress(next);
+                if (element) element.currentTime = next;
+              }}
+              aria-label="Seek"
+            />
+          )}
         </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
-        <span style={{ fontSize: 10 }}>vol</span>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.05}
-          value={volume}
-          onChange={(event) => setVolume(Number(event.target.value))}
-          style={{ width: 84 }}
-          aria-label="Volume"
-        />
-        {playing ? (
-          <span style={{ fontSize: 9, marginLeft: "auto" }}>now playing…</span>
-        ) : null}
-      </div>
+      {bare ? null : (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+          <span style={{ fontSize: 10 }}>vol</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={volume}
+            onChange={(event) => setVolume(Number(event.target.value))}
+            style={{ width: 84 }}
+            aria-label="Volume"
+          />
+          {playing ? (
+            <span style={{ fontSize: 9, marginLeft: "auto" }}>now playing…</span>
+          ) : null}
+        </div>
+      )}
 
-      {!compact && usable.length > 1 && (
+      {!bare && !compact && usable.length > 1 && (
         <div style={{ marginTop: 5 }}>
           <div style={{ fontSize: 10, marginBottom: 2 }}>Playlist:</div>
           {usable.map((entry, trackIndex) => (
@@ -274,7 +325,9 @@ export function MusicPlayer({
       {error ? <div className="ms-player-error">{error}</div> : null}
       {autoBlocked && !playing && !error ? (
         <div className="ms-player-note">
-          Your browser blocked the automatic start — press ▶ to hear it.
+          {bare
+            ? "Your browser blocked the automatic start — click the cover to hear it."
+            : "Your browser blocked the automatic start — press ▶ to hear it."}
         </div>
       ) : null}
 

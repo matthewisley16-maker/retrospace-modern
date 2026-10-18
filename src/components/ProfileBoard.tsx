@@ -463,6 +463,7 @@ export function ProfileBoard({
               skin={settings.musicPlayer.skin}
               label={settings.musicPlayer.label}
               autoPlay={autoPlayMusic}
+              controls={settings.musicPlayer.controls}
             />
           </div>
         );

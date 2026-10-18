@@ -1,4 +1,5 @@
 import { useSession } from "@/lib/session";
+import { useSiteTheme } from "@/lib/siteTheme";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { useState, type ReactNode } from "react";
 import { Avatar, TextInput } from "@/components/retro";
@@ -20,10 +21,12 @@ const NAV = [
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { profile, badges, signOut } = useSession();
+  const { profile, badges, signOut, isAdmin } = useSession();
+  const { theme: siteTheme, setTheme: setSiteTheme } = useSiteTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [term, setTerm] = useState("");
+  const dark = siteTheme === "dark";
 
   function handleSearch(event: React.FormEvent) {
     event.preventDefault();
@@ -38,13 +41,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       {/* hello bar */}
-      <div
-        style={{
-          background: "#f4f4f4",
-          borderBottom: "1px solid #cccccc",
-          fontSize: 10,
-        }}
-      >
+      <div className="shell-strip" style={{ fontSize: 10 }}>
         <div
           className="retro-page"
           style={{
@@ -64,14 +61,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "#003399",
-                    textDecoration: "underline",
-                    cursor: "pointer",
-                    padding: 0,
-                  }}
+                  className="retro-linkish"
+                  style={{ padding: 0 }}
                 >
                   Log Out
                 </button>
@@ -87,7 +78,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </>
             )}
           </div>
-          <div style={{ color: "#666666" }}>
+          <div className="shell-muted">
             {profile
               ? `Mail (${badges.messages}) · Friend Requests (${badges.friendRequests}) · Alerts (${badges.notifications})`
               : "Best viewed in Internet Explorer 6 at 1024×768"}
@@ -96,7 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
 
       {/* logo header */}
-      <div style={{ background: "#ffffff", borderBottom: "1px solid #cccccc" }}>
+      <div className="shell-masthead">
         <div
           className="retro-page"
           style={{
@@ -110,10 +101,8 @@ export function Shell({ children }: { children: ReactNode }) {
         >
           <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 8 }}>
             <span
+              className="shell-logo"
               style={{
-                background: "#003366",
-                color: "#ffffff",
-                border: "1px solid #002244",
                 fontWeight: "bold",
                 fontSize: 18,
                 padding: "2px 8px",
@@ -122,11 +111,11 @@ export function Shell({ children }: { children: ReactNode }) {
             >
               RS
             </span>
-            <span style={{ color: "#003366" }}>
+            <span className="shell-wordmark">
               <span style={{ fontSize: 22, fontWeight: "bold", letterSpacing: 2 }}>
                 RetroSpace
               </span>
-              <span style={{ display: "block", fontSize: 10, color: "#666666" }}>
+              <span className="shell-tagline">
                 a place for friends · since 2006 (in spirit)
               </span>
             </span>
@@ -145,6 +134,16 @@ export function Shell({ children }: { children: ReactNode }) {
                 Search
               </button>
             </form>
+            <button
+              type="button"
+              className="retro-btn"
+              onClick={() => setSiteTheme(dark ? "light" : "dark")}
+              aria-pressed={dark}
+              title={dark ? "Switch to the light theme" : "Switch to the dark theme"}
+              aria-label={dark ? "Switch to the light theme" : "Switch to the dark theme"}
+            >
+              {dark ? "☀ light" : "☾ dark"}
+            </button>
             {profile ? (
               <Link
                 to={`/profile/${profile.handle}`}
@@ -154,7 +153,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span style={{ fontSize: 10 }}>
                   {profile.displayName}
                   <br />
-                  <span style={{ color: "#666666" }}>{profile.moodEmoticon} mood</span>
+                  <span className="shell-muted">{profile.moodEmoticon} mood</span>
                 </span>
               </Link>
             ) : (
@@ -183,6 +182,14 @@ export function Shell({ children }: { children: ReactNode }) {
               {item.label}
             </NavLink>
           ))}
+          {isAdmin ? (
+            <NavLink
+              to="/admin"
+              className={({ isActive }) => (isActive ? "active" : "")}
+            >
+              Admin
+            </NavLink>
+          ) : null}
           {profile ? (
             <>
               <NavLink

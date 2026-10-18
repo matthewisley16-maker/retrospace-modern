@@ -96,6 +96,8 @@ export const themeSettingsValidator = v.object({
     ),
     position: v.union(v.literal("top"), v.literal("left"), v.literal("right")),
     label: v.string(),
+    /** false keeps the cover and song info but hides every transport control */
+    controls: v.boolean(),
   }),
   decorations: v.array(decorationValidator),
   effects: v.object({
@@ -239,6 +241,7 @@ export function defaultSettings(): ThemeSettings {
       skin: "classic",
       position: "top",
       label: "My profile song",
+      controls: true,
     },
     decorations: [],
     effects: {
@@ -1564,6 +1567,9 @@ export function normalizeSettings(input: unknown): ThemeSettings {
     .filter((decoration) => Boolean(decoration.value));
 
   merged.musicPlayer.label = String(merged.musicPlayer.label ?? "").slice(0, 40);
+  // older saved layouts predate this option, so anything but an explicit false
+  // keeps the full player
+  merged.musicPlayer.controls = merged.musicPlayer.controls !== false;
   merged.advancedCss = sanitizeScopedCss(String(merged.advancedCss ?? ""));
   merged.customHtml = sanitizeCustomHtml(merged.customHtml);
   merged.version = 1;

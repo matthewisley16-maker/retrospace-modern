@@ -1993,9 +1993,29 @@ export default function Editor() {
                 style={{ width: "100%" }}
               />
             </Field>
+            <Field label="Player controls">
+              <label style={{ display: "flex", gap: 5, alignItems: "center" }}>
+                <input
+                  type="checkbox"
+                  checked={draft.musicPlayer.controls}
+                  onChange={(event) =>
+                    apply((settings) => ({
+                      ...settings,
+                      musicPlayer: {
+                        ...settings.musicPlayer,
+                        controls: event.target.checked,
+                      },
+                    }))
+                  }
+                />
+                Show play/pause, seek and volume
+              </label>
+            </Field>
             <p className="retro-meta" style={{ marginBottom: 4 }}>
-              Choose “hidden” to keep your page silent. Visitors start playback
-              themselves — browsers refuse to autoplay sound.
+              Choose “hidden” to keep your page silent. Untick the box above to
+              keep the cover and song info but drop every button — pair it with
+              “Start my song automatically” on the Music page. Visitors start
+              playback themselves — browsers refuse to autoplay sound.
             </p>
 
             <div className="retro-subbox">

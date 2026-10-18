@@ -48,6 +48,8 @@ export function useSession() {
   const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
   const profileRaw = useQuery(api.profiles.current);
   const badges = useQuery(api.interactions.badges);
+  // the server owns the admin list; the browser only reads its own verdict
+  const whoAmI = useQuery(api.admin.whoAmI);
   const { signIn, signOut } = useAuthActions();
 
   return {
@@ -55,6 +57,8 @@ export function useSession() {
     isAuthenticated,
     profile: (profileRaw ?? null) as SessionProfile | null,
     badges: badges ?? { notifications: 0, messages: 0, friendRequests: 0 },
+    isAdmin: Boolean(whoAmI?.isAdmin),
+    adminEmail: whoAmI?.email ?? null,
     signIn,
     signOut,
   };

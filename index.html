@@ -16,7 +16,13 @@
     // Apply the saved site appearance before anything paints (no wrong-theme flash).
     (function () {
       try {
-        if (localStorage.getItem("freeretro:site-theme") === "dark") {
+        var chosen = localStorage.getItem("freeretro:site-theme");
+        var wantsDark =
+          chosen === "dark" ||
+          (chosen !== "light" &&
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (wantsDark) {
           document.documentElement.classList.add("dark");
           document.documentElement.dataset.siteTheme = "dark";
           document.documentElement.style.colorScheme = "dark";

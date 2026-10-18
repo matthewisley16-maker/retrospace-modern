@@ -38,6 +38,7 @@ const Creator = lazy(() => import("./pages/Creator.tsx"));
 const Editor = lazy(() => import("./pages/Editor.tsx"));
 const Learn = lazy(() => import("./pages/Learn.tsx"));
 const Moderation = lazy(() => import("./pages/Moderation.tsx"));
+const Admin = lazy(() => import("./pages/Admin.tsx"));
 const Settings = lazy(() => import("./pages/Settings.tsx"));
 const Me = lazy(() => import("./pages/Me.tsx"));
 const Profile = lazy(() => import("./pages/Profile.tsx"));
@@ -222,6 +223,17 @@ createRoot(document.getElementById("root")!).render(
                 }
               />
               <Route path="/learn" element={<Learn />} />
+              <Route
+                path="/admin"
+                element={
+                  <RequireUser
+                    title="Admin panel"
+                    description="Site administration is limited to the RetroSpace admins."
+                  >
+                    <Admin />
+                  </RequireUser>
+                }
+              />
               <Route
                 path="/moderation"
                 element={

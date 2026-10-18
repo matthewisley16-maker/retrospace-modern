@@ -145,6 +145,27 @@
     background: #1d2731;
     border-color: #35506d;
   }
+  /* the shell chrome goes dark with everything else */
+  .dark .shell-strip {
+    background: #121821;
+    border-bottom-color: #2b3a4a;
+  }
+  .dark .shell-masthead {
+    background: #161d26;
+    border-bottom-color: #2b3a4a;
+  }
+  .dark .shell-logo {
+    background: #1d4f86;
+    color: #f4f8fc;
+    border-color: #0d2b4a;
+  }
+  .dark .shell-wordmark {
+    color: #cfe3f7;
+  }
+  .dark .shell-tagline,
+  .dark .shell-muted {
+    color: #93a3b5;
+  }
   .dark .retro-navbar {
     background: #0d1620;
     border-bottom-color: #35506d;
@@ -503,6 +524,33 @@
     background: #f7f7f7;
     padding: 5px 6px;
     margin-bottom: 6px;
+  }
+
+  /* the shell's own chrome: strip, masthead and logo. Class-based so the dark
+     theme below can reach them — inline colours would win over any stylesheet. */
+  .shell-strip {
+    background: #f4f4f4;
+    border-bottom: 1px solid #cccccc;
+  }
+  .shell-masthead {
+    background: #ffffff;
+    border-bottom: 1px solid #cccccc;
+  }
+  .shell-logo {
+    background: #003366;
+    color: #ffffff;
+    border: 1px solid #002244;
+  }
+  .shell-wordmark {
+    color: #003366;
+  }
+  .shell-tagline {
+    display: block;
+    font-size: 10px;
+    color: #666666;
+  }
+  .shell-muted {
+    color: #666666;
   }
 
   .retro-navbar {
@@ -902,6 +950,25 @@
     justify-content: center;
     font-size: 22px;
     overflow: hidden;
+  }
+  .ms-player-cover[role='button']:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  /* the no-controls player still shows where the song is, without a seek bar */
+  .ms-player-bar {
+    height: 6px;
+    margin-top: 4px;
+    border: 1px solid currentColor;
+    background: rgba(255, 255, 255, 0.25);
+    overflow: hidden;
+  }
+  .ms-player-bar span {
+    display: block;
+    height: 100%;
+    background: currentColor;
+    opacity: 0.55;
+    transition: width 200ms linear;
   }
   .ms-player-cover img {
     width: 100%;

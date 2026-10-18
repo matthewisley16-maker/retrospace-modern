@@ -588,6 +588,26 @@ export const setMusicAutoplay = mutation({
   },
 });
 
+/**
+ * Chooses the shape of the profile player: the full one (play/pause, seek and
+ * volume) or cover-and-info-only, which keeps the artwork, title, album and a
+ * passive progress line and is meant to run together with autoplay.
+ */
+export const setPlayerControls = mutation({
+  args: { controls: v.boolean() },
+  handler: async (ctx, { controls }) => {
+    const me = await requireProfile(ctx);
+    const settings = normalizeSettings(me.themeSettings ?? defaultSettings());
+    settings.musicPlayer.controls = controls;
+    await ctx.db.patch(me._id, {
+      themeSettings: settings,
+      themeCss: buildThemeCss(settings, settings.advancedCss),
+      lastActiveAt: Date.now(),
+    });
+    return controls;
+  },
+});
+
 /* --------------------------- image upload -------------------------- */
 
 export const setAvatarFromStorage = mutation({

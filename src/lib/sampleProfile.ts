@@ -304,7 +304,10 @@ export function sampleProfileBody(
         .join("")}</div>`
     : "";
 
-  // a real player, not a picture of one: the sample track streams on press
+  // a real player, not a picture of one: the sample track streams on press.
+  // "cover and song info only" layouts get the same artwork and words without
+  // the browser's transport, matching what the member's own page will show.
+  const playerControls = s.musicPlayer.controls !== false;
   const player =
     s.musicPlayer.skin === "hidden"
       ? ""
@@ -312,8 +315,15 @@ export function sampleProfileBody(
           <div class="ms-player-title"><b>${escapeHtml(s.musicPlayer.label || "My profile song")}</b></div>
           ${
             data.songUrl
-              ? `<audio class="ms-player-audio" controls preload="none" src="${escapeHtml(data.songUrl)}"></audio>`
+              ? `<audio class="ms-player-audio"${
+                  playerControls ? " controls" : ""
+                } preload="none" src="${escapeHtml(data.songUrl)}"></audio>`
               : `<div class="ms-player-row"><button class="ms-player-btn" type="button">▶</button><span style="font-size:10px">no file attached</span></div>`
+          }
+          ${
+            playerControls
+              ? ""
+              : '<div class="ms-player-bar"><span style="width:0%"></span></div>'
           }
           <div style="font-size:10px">${escapeHtml(data.songTitle)} — ${escapeHtml(data.songArtist)}</div>
         </div>`;
