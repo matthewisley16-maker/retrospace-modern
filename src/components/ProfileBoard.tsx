@@ -5,6 +5,7 @@ import {
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
 import { initialsOf, sceneLabel, timeAgo } from "@/lib/format";
+import { pixelDecorFor } from "@/lib/pixelDecor";
 import {
   sameTextTarget,
   textLabel,
@@ -569,6 +570,20 @@ export function ProfileBoard({
           src={decoration.value}
           alt=""
           style={{ ...style, width: decoration.size }}
+        />
+      );
+    }
+    // Pixel art, not a font glyph: the same drawing on every machine, and the
+    // emoji earlier themes were saved with now render as their sprite too.
+    const art = pixelDecorFor(decoration.value);
+    if (art) {
+      return (
+        <img
+          key={decoration.id}
+          className={`ms-deco ms-deco-pixel ${cls("decoration") ?? ""}`}
+          src={art.src}
+          alt={art.label}
+          style={{ ...style, width: decoration.size, height: decoration.size }}
         />
       );
     }

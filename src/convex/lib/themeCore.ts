@@ -7,6 +7,13 @@ import { Infer, v } from "convex/values";
 const decorationValidator = v.object({
   id: v.string(),
   kind: v.union(v.literal("emoji"), v.literal("image")),
+  /**
+   * `image` holds a picture URL. `emoji` is the shelf the editor has always
+   * used for its own art and now holds a `pixel:<id>` token (see
+   * lib/pixelDecor.ts), or one of the glyphs older layouts were saved with —
+   * those render as their sprite too. The literal is kept as `emoji` so every
+   * saved profile stays valid.
+   */
   value: v.string(),
   x: v.number(),
   y: v.number(),

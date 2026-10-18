@@ -241,6 +241,10 @@
 .ms-deco img {
   display: block;
 }
+/* decorations are 16x16 pixel art: nearest-neighbour keeps every pixel square */
+.ms-deco-pixel {
+  image-rendering: pixelated;
+}
 /* ---- in-page tabs ----------------------------------------------------
    Structural rules only: every theme's generated CSS supplies the colours,
    shapes and active state. Kept here too so a bare profile never loses the

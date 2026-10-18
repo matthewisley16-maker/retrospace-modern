@@ -25,7 +25,7 @@ const SETTINGS_SHAPE = `{
   "profilePic": { "border": "#rrggbb", "rounded": true|false, "size": 80-320, "position": "left|right|center" },
   "layout": { "columns": 1, "showContactBox": true, "showMoodEmoticon": true },
   "musicPlayer": { "skin": "classic|neon|goth|pixel|glitter|hidden", "position": "top|left|right", "label": "text" },
-  "decorations": [ { "id": "d1", "kind": "emoji|image", "value": "🦋 or https://...", "x": 0-100, "y": 0-100, "size": 8-400, "rotate": -360 to 360, "opacity": 0.05-1, "animation": "none|float|spin|sparkle" } ],
+  "decorations": [ { "id": "d1", "kind": "emoji|image", "value": "heart|sparkle|star|moon|flower|rose|bfly|bat|bolt|invader|skull|bow|berry|cherry|cloud|rainbow|fern|fairy|guitar|phones|stick|clip|snip|crayon|nite or https://...", "x": 0-100, "y": 0-100, "size": 8-400, "rotate": -360 to 360, "opacity": 0.05-1, "animation": "none|float|spin|sparkle" } ],
   "effects": { "glitterText": true|false, "sparkleTrail": true|false, "fallingHearts": true|false, "glowBorders": true|false, "marqueeMood": true|false },
   "advancedCss": "optional extra CSS, scoped automatically"
 }`;

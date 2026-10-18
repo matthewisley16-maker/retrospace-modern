@@ -508,6 +508,10 @@
     border-color: #3f5a75;
     color: #e6eef7;
   }
+  .dark .editor-deco-pick {
+    background: #1d2731;
+    border-color: #35506d;
+  }
   .dark .editor-deco,
   .dark .editor-preset {
     background: #1d2731;
@@ -1804,6 +1808,47 @@
     color: var(--site-text, #000000);
     padding: 4px;
     margin-bottom: 5px;
+  }
+  /* the decoration shelf: every tile is a real pixel sprite, drawn as an SVG
+     data URI, so picking one is picking exactly what the page will show */
+  .editor-deco-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin-bottom: 6px;
+  }
+  .editor-deco-pick {
+    width: 36px;
+    height: 36px;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--site-btn-border, #7f9db9);
+    background: var(--site-surface, #ffffff);
+    cursor: pointer;
+  }
+  .editor-deco-pick:hover {
+    background: var(--site-table-head-bg, #dce6f2);
+  }
+  .editor-deco-pick:focus-visible {
+    outline: 2px solid var(--site-focus, #003366);
+    outline-offset: 1px;
+  }
+  /* a 16px sprite shown at exactly 2x, so every pixel stays a square block */
+  .editor-deco-pick img {
+    width: 32px;
+    height: 32px;
+    display: block;
+    image-rendering: pixelated;
+  }
+  .editor-deco-pick.is-inline {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: none;
+    background: none;
+    image-rendering: pixelated;
   }
   .editor-deco-thumb {
     width: 42px;

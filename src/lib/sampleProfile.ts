@@ -10,6 +10,7 @@ import {
 // the app's stylesheet, so the same file the real pages load is handed to the
 // frame as well. One source of truth, so a preview cannot drift from the page.
 import profileFrameCss from "@/styles/profileFrame.css?raw";
+import { pixelDecorFor } from "@/lib/pixelDecor";
 
 export type SampleData = {
   displayName: string;
@@ -330,6 +331,12 @@ export function sampleProfileBody(
               : "none";
       if (decoration.kind === "image") {
         return `<img class="ms-deco" src="${escapeHtml(decoration.value)}" alt="" style="left:${decoration.x}%;top:${decoration.y}%;width:${decoration.size}px;opacity:${decoration.opacity};${rotation};animation:${animation}" />`;
+      }
+      // the decoration is pixel art: same drawing on every machine, and the
+      // emoji older themes were saved with resolve to their sprite as well
+      const art = pixelDecorFor(decoration.value);
+      if (art) {
+        return `<img class="ms-deco ms-deco-pixel" src="${art.src}" alt="" style="left:${decoration.x}%;top:${decoration.y}%;width:${decoration.size}px;height:${decoration.size}px;opacity:${decoration.opacity};${rotation};animation:${animation}" />`;
       }
       return `<span class="ms-deco" style="left:${decoration.x}%;top:${decoration.y}%;font-size:${decoration.size}px;opacity:${decoration.opacity};line-height:1;${rotation};animation:${animation}">${escapeHtml(
         decoration.value,

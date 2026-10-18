@@ -40,6 +40,7 @@ import {
   type TextTarget,
 } from "@/lib/editableText";
 import { moveSection } from "@/lib/sectionOrder";
+import { PIXEL_DECORATIONS, pixelDecorFor } from "@/lib/pixelDecor";
 import type { Track } from "@/components/MusicPlayer";
 import { profileTracks } from "@/lib/profileSong";
 import { useSession } from "@/lib/session";
@@ -2121,34 +2122,38 @@ export default function Editor() {
               Decorations float above your page. Drag the sliders to position
               them. Click one in the preview to select it.
             </div>
-            <div style={{ display: "flex", gap: 3, flexWrap: "wrap", marginBottom: 6 }}>
-              {["✨", "🦋", "💖", "🖤", "🌹", "🦇", "⭐", "🌸", "🎧", "☠️", "🍒", "🧷"].map(
-                (emoji) => (
-                  <Btn
-                    key={emoji}
-                    small
-                    onClick={() => {
-                      const decoration: Decoration = {
-                        id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                        kind: "emoji",
-                        value: emoji,
-                        x: 82,
-                        y: 12,
-                        size: 28,
-                        rotate: 0,
-                        opacity: 1,
-                        animation: "float",
-                      };
-                      apply((settings) => ({
-                        ...settings,
-                        decorations: [...settings.decorations, decoration].slice(0, 24),
-                      }));
-                    }}
-                  >
-                    {emoji}
-                  </Btn>
-                ),
-              )}
+            <div className="editor-deco-picks">
+              {PIXEL_DECORATIONS.map((decor) => (
+                <button
+                  key={decor.id}
+                  type="button"
+                  className="editor-deco-pick"
+                  title={`Add the ${decor.label}`}
+                  aria-label={`Add the ${decor.label}`}
+                  onClick={() => {
+                    const decoration: Decoration = {
+                      id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      kind: "emoji",
+                      // the stored value is the sprite id itself (short enough
+                      // for the server's cap on decoration values)
+                      value: decor.id,
+                      x: 82,
+                      y: 12,
+                      // 2x the 16px sprite, so it lands on whole pixels
+                      size: 32,
+                      rotate: 0,
+                      opacity: 1,
+                      animation: "float",
+                    };
+                    apply((settings) => ({
+                      ...settings,
+                      decorations: [...settings.decorations, decoration].slice(0, 24),
+                    }));
+                  }}
+                >
+                  <img src={decor.src} alt="" />
+                </button>
+              ))}
               <Btn
                 small
                 onClick={() => {
@@ -2202,13 +2207,19 @@ export default function Editor() {
             ) : null}
 
             {draft.decorations.length === 0 ? (
-              <Empty>No decorations yet. Add an emoji or a picture.</Empty>
+              <Empty>No decorations yet. Add a pixel decoration or a picture.</Empty>
             ) : (
-              draft.decorations.map((decoration, index) => (
+              draft.decorations.map((decoration, index) => {
+                const art =
+                  decoration.kind === "emoji" ? pixelDecorFor(decoration.value) : null;
+                return (
                 <div key={decoration.id} className="editor-deco">
                   <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <b>
-                      {decoration.kind === "emoji" ? decoration.value : "image"}{" "}
+                    <b style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                      {art ? (
+                        <img className="editor-deco-pick is-inline" src={art.src} alt="" />
+                      ) : null}
+                      {art ? art.label : decoration.kind === "emoji" ? decoration.value : "image"}{" "}
                       <span className="retro-meta">#{index + 1}</span>
                     </b>
                     <span style={{ display: "flex", gap: 3, alignItems: "center" }}>
@@ -2359,7 +2370,8 @@ export default function Editor() {
                     </Select>
                   </Field>
                 </div>
-              ))
+                );
+              })
             )}
           </>
         ) : null}
