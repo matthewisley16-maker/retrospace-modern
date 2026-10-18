@@ -24,6 +24,7 @@ export default function Music() {
   const setProfileSong = useMutation(api.profiles.setProfileSong);
   const clearProfileSong = useMutation(api.profiles.clearProfileSong);
   const setProfileSongHidden = useMutation(api.profiles.setProfileSongHidden);
+  const setMusicAutoplay = useMutation(api.profiles.setMusicAutoplay);
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
   const { busy, error, ok, run, setError, setOk } = useSubmit();
 
@@ -39,6 +40,7 @@ export default function Music() {
   const library = profile?.playlist ?? [];
   const selected = profile?.profileSong ?? null;
   const hidden = profile?.profileSongHidden ?? false;
+  const autoplay = profile?.musicAutoplay ?? false;
 
   const tracks: Track[] = library.map((track) => ({
     title: track.title,
@@ -113,8 +115,8 @@ export default function Music() {
                 </p>
                 <p className="retro-meta" style={{ marginBottom: 0 }}>
                   Visitors will see the song title, artist and a play button on
-                  your page. Nothing plays until they press play — browsers block
-                  autoplay.
+                  your page. By default nothing plays until they press play; once
+                  a song is set you can ask it to start by itself.
                 </p>
               </>
             ) : (
@@ -133,7 +135,45 @@ export default function Music() {
                   <div className="retro-meta" style={{ margin: "2px 0 5px" }}>
                     {hidden
                       ? "The player is hidden on your profile — the song is still saved."
-                      : "Playing on your profile now. Visitors press play themselves."}
+                      : autoplay
+                        ? "Visitors hear it as soon as your profile opens, when their browser allows it."
+                        : "Playing on your profile now. Visitors press play themselves."}
+                  </div>
+                  <div className="retro-subbox" style={{ marginBottom: 5 }}>
+                    <b>When someone opens my profile</b>
+                    <div className="retro-meta" style={{ marginBottom: 3 }}>
+                      Most browsers only allow sound after a visitor has used the
+                      site. If they block it, the player stays on the page ready
+                      for one press of play.
+                    </div>
+                    <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+                      <Btn
+                        small
+                        aria-pressed={autoplay}
+                        disabled={busy}
+                        onClick={() =>
+                          run(
+                            () => setMusicAutoplay({ autoplay: true }),
+                            "Your song will start by itself when your profile opens.",
+                          )
+                        }
+                      >
+                        {autoplay ? "● " : ""}Start my song automatically
+                      </Btn>
+                      <Btn
+                        small
+                        aria-pressed={!autoplay}
+                        disabled={busy}
+                        onClick={() =>
+                          run(
+                            () => setMusicAutoplay({ autoplay: false }),
+                            "The player waits for visitors to press play.",
+                          )
+                        }
+                      >
+                        {!autoplay ? "● " : ""}Wait for them to press play
+                      </Btn>
+                    </div>
                   </div>
                   <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                     <Btn

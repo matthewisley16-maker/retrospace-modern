@@ -149,6 +149,9 @@ const schema = defineSchema(
 
       // hides the profile player without clearing the selected song
       profileSongHidden: v.optional(v.boolean()),
+      // true: try to start the song as soon as the profile opens
+      // false/absent: wait for the visitor to press play
+      musicAutoplay: v.optional(v.boolean()),
 
       profileViews: v.optional(v.number()),
       privacy: v.optional(privacyValidator),

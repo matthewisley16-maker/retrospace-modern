@@ -18,11 +18,14 @@ export function MusicPlayer({
   label,
   skin = "classic",
   compact,
+  autoPlay,
 }: {
   tracks: Track[];
   label?: string;
   skin?: (typeof MUSIC_SKINS)[number];
   compact?: boolean;
+  /** the member asked for the song to start as soon as the page opens */
+  autoPlay?: boolean;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [index, setIndex] = useState(0);
@@ -31,6 +34,9 @@ export function MusicPlayer({
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.8);
   const [error, setError] = useState<string | null>(null);
+  // browsers may refuse an automatic start; the player is then simply waiting
+  const [autoBlocked, setAutoBlocked] = useState(false);
+  const autoTried = useRef(false);
   // set by a click, consumed by the audio element's own load/play events —
   // no effect needed, and it still obeys the browser's autoplay policy
   const pendingPlay = useRef(false);
@@ -39,11 +45,23 @@ export function MusicPlayer({
   // if the playlist shrinks, fall back to a valid index instead of an effect
   const activeIndex = Math.min(index, Math.max(0, usable.length - 1));
   const track = usable[activeIndex] ?? null;
+  const hasTrack = usable.length > 0;
 
   useEffect(() => {
     const element = audio.current;
     if (element) element.volume = volume;
   }, [volume]);
+
+  // try the automatic start exactly once per visit — a blocked attempt is not an
+  // error the visitor caused, so it shows a calm hint instead of a warning
+  useEffect(() => {
+    if (!autoPlay || autoTried.current || !hasTrack) return;
+    if (skin === "hidden") return;
+    autoTried.current = true;
+    const element = audio.current;
+    if (!element) return;
+    void element.play().catch(() => setAutoBlocked(true));
+  }, [autoPlay, hasTrack, skin, track?.url]);
 
   // a click on another track stages the play; once the new src is committed
   // the same user gesture is still fresh enough for browsers to allow sound
@@ -231,6 +249,11 @@ export function MusicPlayer({
       )}
 
       {error ? <div className="ms-player-error">{error}</div> : null}
+      {autoBlocked && !playing && !error ? (
+        <div className="ms-player-note">
+          Your browser blocked the automatic start — press ▶ to hear it.
+        </div>
+      ) : null}
 
       <audio
         ref={audio}

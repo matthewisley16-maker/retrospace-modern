@@ -77,6 +77,7 @@ export const current = query({
       playlist: await resolvePlaylist(ctx, profile.playlist ?? []),
       profileSong: await resolveProfileSong(ctx, profile),
       profileSongHidden: profile.profileSongHidden ?? false,
+      musicAutoplay: profile.musicAutoplay ?? false,
       privacy: profile.privacy ?? DEFAULT_PRIVACY,
       profileViews: profile.profileViews ?? 0,
       settings: normalizeSettings(profile.themeSettings ?? defaultSettings()),
@@ -185,6 +186,7 @@ export const byHandle = query({
         // works in another browser or on a phone
         profileSong: await resolveProfileSong(ctx, profile),
         profileSongHidden: profile.profileSongHidden ?? false,
+        musicAutoplay: profile.musicAutoplay ?? false,
       },
       viewer: viewer ? { _id: viewer._id, handle: viewer.handle } : null,
       blocked: false,
@@ -565,6 +567,21 @@ export const setProfileSongHidden = mutation({
   handler: async (ctx, { hidden }) => {
     const me = await requireProfile(ctx);
     return await setProfileSongVisibility(ctx, me, hidden);
+  },
+});
+
+/**
+ * Chooses whether the profile song tries to start by itself when someone opens
+ * the page, or waits for them to press play. Browsers may still block the
+ * attempt until the visitor has interacted with the site; the player then stays
+ * on screen, ready to start.
+ */
+export const setMusicAutoplay = mutation({
+  args: { autoplay: v.boolean() },
+  handler: async (ctx, { autoplay }) => {
+    const me = await requireProfile(ctx);
+    await ctx.db.patch(me._id, { musicAutoplay: autoplay, lastActiveAt: Date.now() });
+    return autoplay;
   },
 });
 

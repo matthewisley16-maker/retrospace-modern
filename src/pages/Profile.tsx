@@ -607,6 +607,7 @@ export default function Profile() {
         top8={top8}
         friendsCount={friends.length}
         hidePlayer={profile.profileSongHidden}
+        autoPlayMusic={profile.musicAutoplay}
         slots={{
           comments: commentsSlot,
           testimonials: testimonialsSlot,

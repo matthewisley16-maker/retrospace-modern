@@ -85,6 +85,7 @@ export function ProfileBoard({
   top8,
   friendsCount,
   hidePlayer,
+  autoPlayMusic,
   slots,
   onSelectPart,
   selectedPart,
@@ -100,6 +101,8 @@ export function ProfileBoard({
   friendsCount: number;
   /** the member hid their player without clearing the selected song */
   hidePlayer?: boolean;
+  /** the member chose to start their song as soon as the page opens */
+  autoPlayMusic?: boolean;
   slots?: Partial<Record<SectionKey | "contactBox", ReactNode>>;
   onSelectPart?: (part: string) => void;
   selectedPart?: string | null;
@@ -426,6 +429,7 @@ export function ProfileBoard({
               tracks={tracks}
               skin={settings.musicPlayer.skin}
               label={settings.musicPlayer.label}
+              autoPlay={autoPlayMusic}
             />
           </div>
         );
@@ -594,7 +598,9 @@ export function ProfileBoard({
               <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
                 <div style={{ flex: "0 0 24%", minWidth: 170 }}>
                   {picture}
-                  {settings.musicPlayer.position !== "right" ? player : null}
+                  {/* "top" already rendered the player above the columns: rendering
+                      it here too would mount a second audio element */}
+                  {settings.musicPlayer.position === "left" ? player : null}
                   {contact}
                   {leftKeys.map(renderBox)}
                 </div>
