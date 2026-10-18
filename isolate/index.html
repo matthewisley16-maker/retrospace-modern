@@ -16,19 +16,40 @@
     // Apply the saved site appearance before anything paints (no wrong-theme flash).
     (function () {
       try {
-        if (localStorage.getItem("freeretro:site-theme") === "dark") {
-          document.documentElement.classList.add("dark");
-          document.documentElement.dataset.siteTheme = "dark";
-          document.documentElement.style.colorScheme = "dark";
+        var root = document.documentElement;
+        // the last applied theme's variables, so the first paint is already
+        // the right one (no flash of the wrong colours)
+        var cached = JSON.parse(localStorage.getItem("freeretro:site-theme-vars") || "null");
+        if (cached && cached.vars) {
+          for (var key in cached.vars) {
+            root.style.setProperty(key, cached.vars[key]);
+          }
+          if (cached.id) root.dataset.siteTheme = cached.id;
+          if (cached.dark) {
+            root.classList.add("dark");
+            root.style.colorScheme = "dark";
+          }
+          return;
+        }
+        var chosen = localStorage.getItem("freeretro:site-theme");
+        var wantsDark =
+          chosen === "dark" ||
+          (chosen !== "light" &&
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (wantsDark) {
+          root.classList.add("dark");
+          root.dataset.siteTheme = "dark";
+          root.style.colorScheme = "dark";
         }
       } catch (error) {}
     })();
   </script>
-  <script type="module" crossorigin src="/assets/index-CMbXvUdu.js"></script>
+  <script type="module" crossorigin src="/assets/index-DxYrdjM3.js"></script>
   <link rel="modulepreload" crossorigin href="/assets/react-vendor-RnMf89dk.js">
   <link rel="modulepreload" crossorigin href="/assets/framer-motion-ByQwLIql.js">
   <link rel="modulepreload" crossorigin href="/assets/radix-ui-CRIK6wIk.js">
-  <link rel="stylesheet" crossorigin href="/assets/index-C178iLLX.css">
+  <link rel="stylesheet" crossorigin href="/assets/index-C_de1xnV.css">
 </head>
 
 <body>
