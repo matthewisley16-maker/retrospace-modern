@@ -5,11 +5,13 @@ export type Track = {
   title: string;
   artist: string;
   url?: string;
+  artworkUrl?: string;
 };
 
 /**
- * A real audio player (no fake buttons): play, pause, volume, seeking and a
- * track list. Browsers block autoplay, so playback always starts from a click.
+ * The classic profile player: a real <audio> element with play/pause, seek,
+ * duration and volume. Browsers block autoplay, so sound always starts from a
+ * click — nothing here fakes the controls.
  */
 export function MusicPlayer({
   tracks,
@@ -29,6 +31,9 @@ export function MusicPlayer({
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.8);
   const [error, setError] = useState<string | null>(null);
+  // set by a click, consumed by the audio element's own load/play events —
+  // no effect needed, and it still obeys the browser's autoplay policy
+  const pendingPlay = useRef(false);
 
   const usable = tracks.filter((track) => Boolean(track.url));
   // if the playlist shrinks, fall back to a valid index instead of an effect
@@ -38,30 +43,63 @@ export function MusicPlayer({
   useEffect(() => {
     const element = audio.current;
     if (element) element.volume = volume;
-  }, [volume, activeIndex]);
+  }, [volume]);
+
+  // a click on another track stages the play; once the new src is committed
+  // the same user gesture is still fresh enough for browsers to allow sound
+  useEffect(() => {
+    if (!pendingPlay.current) return;
+    const element = audio.current;
+    if (!element) return;
+    pendingPlay.current = false;
+    void element.play().catch(() => {
+      setError("Your browser blocked playback — press play to start it.");
+    });
+  }, [activeIndex]);
 
   function toggle() {
     const element = audio.current;
     if (!element || !track?.url) {
-      setError("No audio file is attached to this track yet.");
+      setError("No audio file is attached to this song yet.");
       return;
     }
     setError(null);
     if (element.paused) {
       void element.play().catch(() => {
-        setError("Your browser blocked playback. Press play once more.");
+        setError(
+          "Your browser blocked playback, or the file could not be played. Press play once more.",
+        );
       });
     } else {
       element.pause();
     }
   }
 
-  function seek(event: React.MouseEvent<HTMLDivElement>) {
-    const element = audio.current;
-    if (!element || !duration) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
-    element.currentTime = ratio * duration;
+  function selectTrack(next: number) {
+    if (next === activeIndex) {
+      toggle();
+      return;
+    }
+    pendingPlay.current = true;
+    setIndex(next);
+    setProgress(0);
+    setDuration(0);
+    setError(null);
+  }
+
+  function describe(element: HTMLAudioElement) {
+    switch (element.error?.code) {
+      case 1:
+        return "Playback was stopped by the browser.";
+      case 2:
+        return "The audio file stopped downloading partway through.";
+      case 3:
+        return "This file could not be decoded — it may not really be audio.";
+      case 4:
+        return "That link did not return a playable audio file. It needs to point at the audio itself (.mp3, .ogg, .wav, .m4a), not a page that contains it.";
+      default:
+        return "That song could not be played. Check the link in your music library.";
+    }
   }
 
   const palette: Record<string, { bg: string; fg: string; border: string }> = {
@@ -74,10 +112,11 @@ export function MusicPlayer({
   };
   const colors = palette[skin] ?? palette.classic;
 
-  if (skin === "hidden") return null;
+  if (skin === "hidden" || usable.length === 0) return null;
 
   return (
     <div
+      className="ms-player"
       style={{
         background: colors.bg,
         color: colors.fg,
@@ -85,30 +124,58 @@ export function MusicPlayer({
         padding: 6,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
-          marginBottom: 4,
-        }}
-      >
-        <button
-          type="button"
-          onClick={toggle}
-          className="ms-player-btn"
-          style={{ color: colors.fg }}
-          aria-label={playing ? "Pause" : "Play"}
-        >
-          {playing ? "❚❚" : "▶"}
-        </button>
-        <b style={{ fontSize: 11 }}>{label || "My profile song"}</b>
-        <span style={{ marginLeft: "auto", fontSize: 10 }}>
-          {formatTime(progress)} / {formatTime(duration)}
-        </span>
+      <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+        <div className="ms-player-cover" style={{ borderColor: colors.border }}>
+          {track?.artworkUrl ? (
+            <img src={track.artworkUrl} alt="" loading="lazy" />
+          ) : (
+            <span aria-hidden="true">♪</span>
+          )}
+        </div>
+
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="ms-player-title">
+            {track ? `${track.title} — ${track.artist}` : label || "My profile song"}
+          </div>
+          <div className="ms-player-sub">
+            {track ? label || "My profile song" : "No song attached yet"}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}>
+            <button
+              type="button"
+              onClick={toggle}
+              className="ms-player-btn"
+              style={{ color: colors.fg }}
+              aria-label={playing ? "Pause" : "Play"}
+            >
+              {playing ? "❚❚" : "▶"}
+            </button>
+            <span style={{ fontSize: 10, minWidth: 60 }}>
+              {formatTime(progress)} / {formatTime(duration)}
+            </span>
+          </div>
+
+          <input
+            type="range"
+            className="ms-player-seek"
+            min={0}
+            max={duration || 0}
+            step={0.1}
+            value={Math.min(progress, duration || 0)}
+            disabled={!duration}
+            onChange={(event) => {
+              const element = audio.current;
+              const next = Number(event.target.value);
+              setProgress(next);
+              if (element) element.currentTime = next;
+            }}
+            aria-label="Seek"
+          />
+        </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
         <span style={{ fontSize: 10 }}>vol</span>
         <input
           type="range"
@@ -117,17 +184,12 @@ export function MusicPlayer({
           step={0.05}
           value={volume}
           onChange={(event) => setVolume(Number(event.target.value))}
-          style={{ width: 70 }}
+          style={{ width: 84 }}
           aria-label="Volume"
         />
-        <div className="ms-progress" onClick={seek} role="presentation">
-          <div
-            className="ms-progress-fill"
-            style={{
-              width: duration ? `${(progress / duration) * 100}%` : "0%",
-            }}
-          />
-        </div>
+        {playing ? (
+          <span style={{ fontSize: 9, marginLeft: "auto" }}>now playing…</span>
+        ) : null}
       </div>
 
       {!compact && usable.length > 1 && (
@@ -139,26 +201,28 @@ export function MusicPlayer({
               style={{
                 display: "flex",
                 gap: 6,
+                alignItems: "center",
                 fontSize: 10,
                 padding: "1px 0",
-                opacity: trackIndex === activeIndex ? 1 : 0.75,
+                opacity: trackIndex === activeIndex ? 1 : 0.8,
               }}
             >
               <button
                 type="button"
                 className="ms-player-btn"
                 style={{ color: colors.fg, padding: "0 4px" }}
-                onClick={() => {
-                  setIndex(trackIndex);
-                  setPlaying(true);
-                  window.setTimeout(() => {
-                    void audio.current?.play().catch(() => undefined);
-                  }, 0);
-                }}
+                onClick={() => selectTrack(trackIndex)}
+                aria-label={`Play ${entry.title}`}
               >
                 {trackIndex === activeIndex && playing ? "❚❚" : "▶"}
               </button>
-              <span>
+              <span
+                style={{
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
                 {entry.title} — {entry.artist}
               </span>
             </div>
@@ -166,35 +230,39 @@ export function MusicPlayer({
         </div>
       )}
 
-      {track ? (
-        <div style={{ fontSize: 10, marginTop: 4 }}>
-          {track.title} — {track.artist}
-        </div>
-      ) : (
-        <div style={{ fontSize: 10, marginTop: 4 }}>
-          No attachment uploaded yet — upload a file you have the rights to use
-          from the Music page.
-        </div>
-      )}
-
-      {error ? (
-        <div style={{ fontSize: 10, marginTop: 4, textDecoration: "underline" }}>
-          {error}
-        </div>
-      ) : null}
+      {error ? <div className="ms-player-error">{error}</div> : null}
 
       <audio
         ref={audio}
         src={track?.url}
-        onPlay={() => setPlaying(true)}
+        preload="metadata"
+        onPlay={() => {
+          setPlaying(true);
+          setError(null);
+        }}
         onPause={() => setPlaying(false)}
         onEnded={() => {
           setPlaying(false);
-          if (activeIndex + 1 < usable.length) setIndex(activeIndex + 1);
+          if (activeIndex + 1 < usable.length) {
+            pendingPlay.current = true;
+            setProgress(0);
+            setDuration(0);
+            setIndex(activeIndex + 1);
+          }
         }}
         onTimeUpdate={(event) => setProgress(event.currentTarget.currentTime)}
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-        preload="none"
+        onLoadedMetadata={(event) => {
+          const value = event.currentTarget.duration;
+          if (Number.isFinite(value)) setDuration(value);
+        }}
+        onDurationChange={(event) => {
+          const value = event.currentTarget.duration;
+          if (Number.isFinite(value)) setDuration(value);
+        }}
+        onError={(event) => {
+          setPlaying(false);
+          setError(describe(event.currentTarget));
+        }}
       />
     </div>
   );

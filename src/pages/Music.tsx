@@ -22,21 +22,30 @@ export default function Music() {
   const addTrack = useMutation(api.profiles.addPlaylistTrack);
   const removeTrack = useMutation(api.profiles.removePlaylistTrack);
   const setProfileSong = useMutation(api.profiles.setProfileSong);
+  const clearProfileSong = useMutation(api.profiles.clearProfileSong);
+  const setProfileSongHidden = useMutation(api.profiles.setProfileSongHidden);
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
-  const { busy, error, ok, run, setError } = useSubmit();
+  const { busy, error, ok, run, setError, setOk } = useSubmit();
 
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
   const [url, setUrl] = useState("");
+  const [artworkUrl, setArtworkUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   if (profile === undefined) return <Loading what="your music" />;
 
-  const playlist = profile?.playlist ?? [];
-  const tracks: Track[] = playlist
-    .filter((track) => Boolean(track.url))
-    .map((track) => ({ title: track.title, artist: track.artist, url: track.url }));
+  const library = profile?.playlist ?? [];
+  const selected = profile?.profileSong ?? null;
+  const hidden = profile?.profileSongHidden ?? false;
+
+  const tracks: Track[] = library.map((track) => ({
+    title: track.title,
+    artist: track.artist,
+    url: track.url,
+    artworkUrl: track.artworkUrl,
+  }));
 
   async function uploadFile(file: File) {
     setUploading(true);
@@ -55,9 +64,11 @@ export default function Music() {
         title: title || file.name.replace(/\.[a-z0-9]+$/i, ""),
         artist: artist || "myself",
         storageId: payload.storageId as never,
+        artworkUrl: artworkUrl || undefined,
       });
       setTitle("");
       setArtist("");
+      setArtworkUrl("");
       if (fileInput.current) fileInput.current.value = "";
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");
@@ -70,8 +81,9 @@ export default function Music() {
     <div>
       <Box title="Music">
         <p style={{ marginTop: 0 }}>
-          The profile song is the whole point of the internet. Add up to 12
-          tracks, pick one to play when someone opens your page.
+          One song plays on your profile, the way MySpace did it. Everything
+          below is your existing music library — pick a track from it and it
+          shows up in your profile player for anyone who visits.
         </p>
         <p className="retro-meta" style={{ marginBottom: 0 }}>
           Only upload or link audio you actually have the rights to share. No
@@ -89,7 +101,80 @@ export default function Music() {
         </Box>
       ) : (
         <>
-          <Box title="Your player">
+          <Box title="Your profile music">
+            {error ? <Notice>{error}</Notice> : null}
+            {ok ? <Notice kind="ok">{ok}</Notice> : null}
+
+            {!selected ? (
+              <>
+                <p style={{ marginTop: 0 }}>
+                  No profile song selected yet. Pick a track from your library
+                  below and press <b>Set as profile music</b>.
+                </p>
+                <p className="retro-meta" style={{ marginBottom: 0 }}>
+                  Visitors will see the song title, artist and a play button on
+                  your page. Nothing plays until they press play — browsers block
+                  autoplay.
+                </p>
+              </>
+            ) : (
+              <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
+                <div className="retro-cover">
+                  {selected.artworkUrl ? (
+                    <img src={selected.artworkUrl} alt="" />
+                  ) : (
+                    <span aria-hidden="true">♪</span>
+                  )}
+                </div>
+                <div style={{ flex: "1 1 240px", minWidth: 200 }}>
+                  <div>
+                    <b>{selected.title}</b> — {selected.artist}
+                  </div>
+                  <div className="retro-meta" style={{ margin: "2px 0 5px" }}>
+                    {hidden
+                      ? "The player is hidden on your profile — the song is still saved."
+                      : "Playing on your profile now. Visitors press play themselves."}
+                  </div>
+                  <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+                    <Btn
+                      small
+                      disabled={busy}
+                      onClick={() =>
+                        run(
+                          () => setProfileSongHidden({ hidden: !hidden }),
+                          hidden
+                            ? "Player is showing on your profile again."
+                            : "Player hidden — your profile song is saved.",
+                        )
+                      }
+                    >
+                      {hidden ? "Show the player" : "Hide the player"}
+                    </Btn>
+                    <Btn
+                      small
+                      disabled={busy}
+                      onClick={() =>
+                        run(
+                          () => clearProfileSong({}),
+                          "Profile music removed. The song is still in your library.",
+                        )
+                      }
+                    >
+                      Remove profile music
+                    </Btn>
+                    <BtnLink
+                      to={`/profile/${profile?.handle ?? session.profile.handle}`}
+                      small
+                    >
+                      View my profile
+                    </BtnLink>
+                  </div>
+                </div>
+              </div>
+            )}
+          </Box>
+
+          <Box title="Preview your player">
             {tracks.length === 0 ? (
               <Empty>
                 No playable tracks yet. Add a link or upload a file below.
@@ -99,85 +184,113 @@ export default function Music() {
                 <MusicPlayer
                   tracks={tracks}
                   label={
-                    profile?.profileSong?.title
-                      ? `${profile.profileSong.title} — ${profile.profileSong.artist}`
+                    selected
+                      ? `${selected.title} — ${selected.artist}`
                       : "Your playlist"
                   }
                 />
-                {profile?.profileSong?.url ? (
-                  <p className="retro-meta" style={{ marginBottom: 0 }}>
-                    Visitors hear “{profile.profileSong.title}” first. Playback
-                    starts when they press play — browsers block autoplay.
-                  </p>
-                ) : (
-                  <p className="retro-meta" style={{ marginBottom: 0 }}>
-                    Pick a track below and press “Make this my profile song”.
-                  </p>
-                )}
+                <p className="retro-meta" style={{ marginBottom: 0 }}>
+                  This is the same player your visitors get, using the audio from
+                  your library.
+                </p>
               </>
             )}
           </Box>
 
-          <Box title={`Your playlist (${playlist.length}/12)`}>
-            {error ? <Notice>{error}</Notice> : null}
-            {ok ? <Notice kind="ok">{ok}</Notice> : null}
-            {playlist.length === 0 ? (
-              <Empty>Empty for now.</Empty>
+          <Box title={`Your music library (${library.length}/12)`} id="library">
+            {library.length === 0 ? (
+              <Empty>Empty for now — add your first song below.</Empty>
             ) : (
               <table className="retro-table">
                 <thead>
                   <tr>
                     <th style={{ width: 30 }}>#</th>
-                    <th>Track</th>
+                    <th style={{ width: 52 }}>Cover</th>
+                    <th>Song</th>
                     <th>Artist</th>
-                    <th style={{ width: 190 }}>Actions</th>
+                    <th style={{ width: 210 }}>Profile music</th>
+                    <th style={{ width: 74 }}>Library</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {playlist.map((track, index) => (
-                    <tr key={`${track.title}-${index}`}>
-                      <td>{index + 1}</td>
-                      <td>
-                        <b>{track.title}</b>
-                        {!track.url ? (
-                          <span className="retro-meta"> (no file)</span>
-                        ) : null}
-                      </td>
-                      <td>{track.artist}</td>
-                      <td>
-                        <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
-                          <Btn
-                            small
-                            variant="primary"
-                            disabled={busy || !track.url}
-                            onClick={() =>
-                              run(
-                                () => setProfileSong({ index }),
-                                `“${track.title}” is now your profile song.`,
-                              )
-                            }
-                          >
-                            Make profile song
-                          </Btn>
+                  {library.map((track, index) => {
+                    const isSelected =
+                      Boolean(track.id) && selected?.trackId === track.id;
+                    return (
+                      <tr key={track.id ?? `${track.title}-${index}`}>
+                        <td>{index + 1}</td>
+                        <td>
+                          <div className="retro-cover retro-cover-small">
+                            {track.artworkUrl ? (
+                              <img src={track.artworkUrl} alt="" loading="lazy" />
+                            ) : (
+                              <span aria-hidden="true">♪</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <b>{track.title}</b>
+                          {!track.url ? (
+                            <span className="retro-meta"> (no file)</span>
+                          ) : null}
+                        </td>
+                        <td>{track.artist}</td>
+                        <td>
+                          {isSelected ? (
+                            <span className="retro-badge-soft">
+                              ♥ Profile music
+                            </span>
+                          ) : (
+                            <Btn
+                              small
+                              variant="primary"
+                              disabled={busy || !track.url}
+                              onClick={() =>
+                                run(
+                                  () =>
+                                    setProfileSong({ trackId: track.id as string }),
+                                  `“${track.title}” is now your profile music.`,
+                                )
+                              }
+                            >
+                              Set as profile music
+                            </Btn>
+                          )}
+                        </td>
+                        <td>
                           <Btn
                             small
                             disabled={busy}
                             onClick={() =>
-                              run(() => removeTrack({ index }), "Track removed.")
+                              void run(async () => {
+                                const result = await removeTrack({
+                                  trackId: track.id,
+                                  index: track.id ? undefined : index,
+                                });
+                                setOk(
+                                  result?.clearedSelection
+                                    ? "Song removed from your library — it was your profile music, so the player is cleared too."
+                                    : "Song removed from your library.",
+                                );
+                              })
                             }
                           >
                             remove
                           </Btn>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
+            <p className="retro-meta" style={{ margin: "5px 0 0" }}>
+              Removing a song from the library also clears it from your profile.
+              Removing it as profile music keeps it here.
+            </p>
           </Box>
 
-          <Box title="Add a track">
+          <Box title="Add to your library">
             <Field label="Title">
               <TextInput
                 value={title}
@@ -192,6 +305,18 @@ export default function Music() {
                 onChange={(event) => setArtist(event.target.value)}
                 maxLength={80}
                 style={{ width: 280, maxWidth: "100%" }}
+              />
+            </Field>
+            <Field
+              label="Cover artwork"
+              hint="optional https image link, shown in the profile player"
+            >
+              <TextInput
+                value={artworkUrl}
+                onChange={(event) => setArtworkUrl(event.target.value)}
+                placeholder="https://example.com/album-cover.jpg"
+                maxLength={500}
+                style={{ width: 320, maxWidth: "100%" }}
               />
             </Field>
             <Field
@@ -210,11 +335,17 @@ export default function Music() {
                   disabled={busy}
                   onClick={() =>
                     void run(async () => {
-                      await addTrack({ title, artist, url });
+                      await addTrack({
+                        title,
+                        artist,
+                        url,
+                        artworkUrl: artworkUrl || undefined,
+                      });
                       setTitle("");
                       setArtist("");
                       setUrl("");
-                    }, "Track added to your playlist.")
+                      setArtworkUrl("");
+                    }, "Song added to your library.")
                   }
                 >
                   Add link

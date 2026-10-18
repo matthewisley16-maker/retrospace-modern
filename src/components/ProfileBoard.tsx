@@ -79,6 +79,7 @@ export function ProfileBoard({
   tracks,
   top8,
   friendsCount,
+  hidePlayer,
   slots,
   onSelectPart,
   selectedPart,
@@ -89,6 +90,8 @@ export function ProfileBoard({
   tracks: Track[];
   top8: BoardFriend[];
   friendsCount: number;
+  /** the member hid their player without clearing the selected song */
+  hidePlayer?: boolean;
   slots?: Partial<Record<SectionKey | "contactBox", ReactNode>>;
   onSelectPart?: (part: string) => void;
   selectedPart?: string | null;
@@ -247,15 +250,17 @@ export function ProfileBoard({
   );
 
   const player =
-    settings.musicPlayer.skin === "hidden" ? null : (
-      <div className={cls("musicPlayer")} {...part("musicPlayer")}>
-        <MusicPlayer
-          tracks={tracks}
-          skin={settings.musicPlayer.skin}
-          label={settings.musicPlayer.label}
-        />
-      </div>
-    );
+    tracks.length === 0 || settings.musicPlayer.skin === "hidden" || hidePlayer
+      ? null
+      : (
+          <div className={cls("musicPlayer")} {...part("musicPlayer")}>
+            <MusicPlayer
+              tracks={tracks}
+              skin={settings.musicPlayer.skin}
+              label={settings.musicPlayer.label}
+            />
+          </div>
+        );
 
   const contact = settings.layout.showContactBox ? (
     <div className="ms-box" key="contact">

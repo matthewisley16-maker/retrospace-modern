@@ -22,16 +22,14 @@ import {
   sanitizeScopedCss,
   type ThemeSettings,
 } from "./lib/themeCore";
+import { resolvePlaylist, resolveProfileSong } from "./lib/music";
 import {
-  cleanArtworkUrl,
-  cleanHttpsUrl,
-  findTrack,
-  resolvePlaylist,
-  resolveProfileSong,
-  resolveTrack,
-  selectionReferences,
-  trackKey,
-} from "./lib/music";
+  addLibraryTrack,
+  clearProfileSongFor,
+  removeLibraryTrack,
+  selectProfileSong,
+  setProfileSongVisibility,
+} from "./lib/musicLibrary";
 
 export const DEFAULT_PRIVACY = {
   profilePublic: true,
@@ -289,11 +287,15 @@ export const update = mutation({
         }
         url = candidate;
       }
-      patch.profileSong = {
-        title: cleanLine(args.songTitle ?? me.songTitle, 80),
-        artist: cleanLine(args.songArtist ?? me.songArtist, 80),
-        url: url || undefined,
-      };
+      // a library-backed selection is owned by the music page: editing the
+      // "song" text fields here must not silently swap the playing song
+      if (!me.profileSong?.trackId) {
+        patch.profileSong = {
+          title: cleanLine(args.songTitle ?? me.songTitle, 80),
+          artist: cleanLine(args.songArtist ?? me.songArtist, 80),
+          url: url || undefined,
+        };
+      }
     }
 
     await ctx.db.patch(me._id, patch as never);
@@ -522,76 +524,46 @@ export const addPlaylistTrack = mutation({
     artist: v.string(),
     url: v.optional(v.string()),
     storageId: v.optional(v.id("_storage")),
+    artworkUrl: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
-    const playlist = [...(me.playlist ?? [])];
-    if (playlist.length >= 12) {
-      throw new Error("A profile playlist holds 12 tracks. Remove one first.");
-    }
-    let url = (args.url ?? "").trim();
-    if (args.storageId) {
-      url = (await ctx.storage.getUrl(args.storageId)) ?? "";
-    }
-    if (!url) throw new Error("Attach an audio file or paste an https link.");
-    if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) {
-      throw new Error("Audio links must start with https://");
-    }
-    const title = cleanLine(args.title, 80);
-    const artist = cleanLine(args.artist, 80);
-    if (!title) throw new Error("Give the track a title.");
-    playlist.push({
-      title,
-      artist: artist || "unknown artist",
-      url,
-      storageId: args.storageId,
-    });
-    await ctx.db.patch(me._id, { playlist, lastActiveAt: Date.now() });
-    return playlist.length;
+    return await addLibraryTrack(ctx, me, args);
   },
 });
 
 export const removePlaylistTrack = mutation({
-  args: { index: v.number() },
-  handler: async (ctx, { index }) => {
+  args: { index: v.optional(v.number()), trackId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
-    const playlist = [...(me.playlist ?? [])];
-    if (!Number.isInteger(index) || index < 0 || index >= playlist.length) {
-      throw new Error("That track is already gone.");
-    }
-    const [removed] = playlist.splice(index, 1);
-    const patch: Record<string, unknown> = { playlist };
-    if (
-      removed?.url &&
-      me.profileSong?.url &&
-      me.profileSong.url === removed.url
-    ) {
-      patch.profileSong = undefined;
-    }
-    await ctx.db.patch(me._id, patch as never);
-    return playlist.length;
+    return await removeLibraryTrack(ctx, me, args);
   },
 });
 
+/** Points the profile at one song from the member's existing library. */
 export const setProfileSong = mutation({
-  args: { index: v.number() },
-  handler: async (ctx, { index }) => {
+  args: { trackId: v.optional(v.string()), index: v.optional(v.number()) },
+  handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
-    const playlist = me.playlist ?? [];
-    const track = playlist[index];
-    if (!track) throw new Error("Pick a track from your playlist.");
-    await ctx.db.patch(me._id, {
-      profileSong: {
-        title: track.title,
-        artist: track.artist,
-        url: track.url,
-        storageId: track.storageId,
-      },
-      songTitle: track.title,
-      songArtist: track.artist,
-      lastActiveAt: Date.now(),
-    });
-    return track.title;
+    return await selectProfileSong(ctx, me, args);
+  },
+});
+
+/** Removes the profile music choice; the song stays in the library. */
+export const clearProfileSong = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const me = await requireProfile(ctx);
+    return await clearProfileSongFor(ctx, me);
+  },
+});
+
+/** Hides or shows the player without touching the selected song. */
+export const setProfileSongHidden = mutation({
+  args: { hidden: v.boolean() },
+  handler: async (ctx, { hidden }) => {
+    const me = await requireProfile(ctx);
+    return await setProfileSongVisibility(ctx, me, hidden);
   },
 });
 

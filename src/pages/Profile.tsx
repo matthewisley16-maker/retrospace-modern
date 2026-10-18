@@ -121,17 +121,18 @@ export default function Profile() {
     avatarUrl: row.profile.avatarUrl,
   }));
   const friends = friendsData?.friends ?? [];
-  const tracks: Track[] = [];
-  if (profile.profileSong) {
-    tracks.push({
-      title: profile.profileSong.title,
-      artist: profile.profileSong.artist,
-      url: profile.profileSong.url,
-    });
-  }
-  for (const entry of profile.playlist ?? []) {
-    tracks.push({ title: entry.title, artist: entry.artist, url: entry.url });
-  }
+  // the profile page plays exactly the song the member chose; the rest of the
+  // library stays on the music page
+  const tracks: Track[] = profile.profileSong?.url
+    ? [
+        {
+          title: profile.profileSong.title,
+          artist: profile.profileSong.artist,
+          url: profile.profileSong.url,
+          artworkUrl: profile.profileSong.artworkUrl,
+        },
+      ]
+    : [];
 
   const canComment =
     isOwner ||
@@ -592,6 +593,7 @@ export default function Profile() {
         tracks={tracks}
         top8={top8}
         friendsCount={friends.length}
+        hidePlayer={profile.profileSongHidden}
         slots={{
           comments: commentsSlot,
           testimonials: testimonialsSlot,
