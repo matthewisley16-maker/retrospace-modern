@@ -158,23 +158,54 @@ type Panel =
   | "html"
   | "ai";
 
-const PANELS: { id: Panel; label: string }[] = [
-  { id: "start", label: "Start here" },
-  { id: "presets", label: "Presets" },
-  { id: "background", label: "Background" },
-  { id: "colors", label: "Colours" },
-  { id: "text", label: "Text & fonts" },
-  { id: "boxes", label: "Boxes" },
-  { id: "banner", label: "Banner & photo" },
-  { id: "layout", label: "Layout" },
-  { id: "music", label: "Music player" },
-  { id: "decor", label: "Decorations" },
-  { id: "effects", label: "Effects" },
-  { id: "images", label: "Find images" },
-  { id: "ai", label: "AI designer" },
-  { id: "css", label: "Edit the code" },
-  { id: "html", label: "My own HTML" },
+/** The three ways to build a theme. They are separate doors into one room. */
+type Mode = "easy" | "ai" | "code";
+
+const MODES: { id: Mode; label: string; blurb: string }[] = [
+  {
+    id: "easy",
+    label: "1 · Simple editor",
+    blurb:
+      "Buttons and sliders only. Pick a preset, change colours, upload pictures — no code at all.",
+  },
+  {
+    id: "ai",
+    label: "2 · AI designer",
+    blurb:
+      "Describe the look in plain English. The AI fills in the same controls you see in the simple editor.",
+  },
+  {
+    id: "code",
+    label: "3 · Code editor",
+    blurb:
+      "Write the CSS and your own HTML if you want to. It is cleaned and scoped to your profile.",
+  },
 ];
+
+const PANELS: { id: Panel; label: string; mode: Mode }[] = [
+  { id: "start", label: "Start here", mode: "easy" },
+  { id: "presets", label: "Presets", mode: "easy" },
+  { id: "background", label: "Background", mode: "easy" },
+  { id: "colors", label: "Colours", mode: "easy" },
+  { id: "text", label: "Text & fonts", mode: "easy" },
+  { id: "boxes", label: "Boxes", mode: "easy" },
+  { id: "banner", label: "Banner & photo", mode: "easy" },
+  { id: "layout", label: "Layout", mode: "easy" },
+  { id: "music", label: "Music player", mode: "easy" },
+  { id: "decor", label: "Decorations", mode: "easy" },
+  { id: "effects", label: "Effects", mode: "easy" },
+  { id: "images", label: "Find images", mode: "easy" },
+  { id: "ai", label: "AI designer", mode: "ai" },
+  { id: "css", label: "My CSS", mode: "code" },
+  { id: "html", label: "My HTML", mode: "code" },
+];
+
+/** Which panel each mode opens on. */
+const MODE_START: Record<Mode, Panel> = {
+  easy: "start",
+  ai: "ai",
+  code: "css",
+};
 
 function ColorRow({
   label,
@@ -278,6 +309,11 @@ export default function Editor() {
   const [future, setFuture] = useState<ThemeSettings[]>([]);
   const [ready, setReady] = useState(false);
   const [panel, setPanel] = useState<Panel>("start");
+  // the mode is derived from the panel: every panel belongs to exactly one
+  // mode, so opening a panel (from a preview click, a shortcut or the mode
+  // buttons) always lands you in the right mode
+  const editMode: Mode = PANELS.find((entry) => entry.id === panel)?.mode ?? "easy";
+  const modeInfo = MODES.find((entry) => entry.id === editMode) ?? MODES[0];
   const [selected, setSelected] = useState<string | null>(null);
   const [cssText, setCssText] = useState("");
   const [htmlText, setHtmlText] = useState("");
@@ -800,8 +836,30 @@ export default function Editor() {
 
   const editor = (
     <div>
+      {/* three editing modes — all three edit the same theme */}
+      <div className="editor-mode-nav">
+        {MODES.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            className={editMode === entry.id ? "active" : ""}
+            onClick={() => setPanel(MODE_START[entry.id])}
+          >
+            {entry.label}
+          </button>
+        ))}
+      </div>
+      <div className="editor-mode-note">
+        <b>{modeInfo.label.replace(/^\d+ · /, "")}:</b> {modeInfo.blurb}{" "}
+        <span className="retro-meta">
+          All three edit the same theme — switch between them any time, nothing
+          you have done is lost, and the preview on the right always shows the
+          current result.
+        </span>
+      </div>
+
       <div className="editor-panel-nav">
-        {PANELS.map((entry) => (
+        {PANELS.filter((entry) => entry.mode === editMode).map((entry) => (
           <button
             key={entry.id}
             type="button"
@@ -2060,6 +2118,18 @@ export default function Editor() {
 
         {panel === "ai" ? (
           <>
+            <div className="editor-crosslink">
+              <b>The AI writes into the same theme.</b> Anything it changes you
+              can then fine-tune in the simple editor, or read as CSS in the
+              code editor.{" "}
+              <button type="button" className="retro-linkish" onClick={() => setPanel("presets")}>
+                simple controls
+              </button>
+              {" · "}
+              <button type="button" className="retro-linkish" onClick={() => setPanel("css")}>
+                generated CSS
+              </button>
+            </div>
             {aiOn === false ? (
               <Notice>
                 The AI designer is not configured on this deployment. Presets,
@@ -2170,6 +2240,17 @@ export default function Editor() {
 
         {panel === "html" ? (
           <>
+            <div className="editor-crosslink">
+              Your HTML appears in a box on the same profile as the rest of the
+              theme.{" "}
+              <button type="button" className="retro-linkish" onClick={() => setPanel("start")}>
+                back to the simple controls
+              </button>
+              {" · "}
+              <button type="button" className="retro-linkish" onClick={() => setPanel("css")}>
+                write CSS instead
+              </button>
+            </div>
             <Notice kind="info">
               Write your own HTML for a box on your profile. It is cleaned
               before it is saved: scripts, frames and event handlers are
@@ -2218,6 +2299,18 @@ export default function Editor() {
 
         {panel === "css" ? (
           <>
+            <div className="editor-crosslink">
+              Same theme, typed by hand. Your CSS is scoped to your profile and
+              shows up in the preview immediately — the simple editor keeps
+              working on top of it.{" "}
+              <button type="button" className="retro-linkish" onClick={() => setPanel("start")}>
+                back to the simple controls
+              </button>
+              {" · "}
+              <button type="button" className="retro-linkish" onClick={() => setPanel("html")}>
+                write HTML instead
+              </button>
+            </div>
             <Notice kind="info">
               This is the advanced view. Everything you type is cleaned and
               scoped to your profile only — positioning tricks, imports and

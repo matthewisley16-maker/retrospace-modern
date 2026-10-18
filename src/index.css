@@ -761,6 +761,45 @@
   }
 
   /* ---------------------------- editor ---------------------------- */
+  /* the three editing modes: simple, AI, code */
+  .editor-mode-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    background: #003366;
+    border: 1px solid #002244;
+    padding: 3px;
+  }
+  .editor-mode-nav button {
+    font-size: 11px;
+    font-weight: bold;
+    padding: 3px 9px;
+    border: 1px solid #002244;
+    background: #4a7fb5;
+    color: #ffffff;
+    cursor: pointer;
+  }
+  .editor-mode-nav button:hover {
+    background: #6699cc;
+  }
+  .editor-mode-nav button.active {
+    background: #ffffff;
+    color: #003366;
+  }
+  .editor-mode-note {
+    background: #dce6f2;
+    border: 1px solid #6699cc;
+    border-top: none;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .editor-crosslink {
+    background: #ffffcc;
+    border: 1px solid #cccc99;
+    padding: 4px 6px;
+    font-size: 10px;
+    margin-bottom: 6px;
+  }
   .editor-layout {
     display: flex;
     gap: 10px;

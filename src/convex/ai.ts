@@ -201,7 +201,7 @@ export const assistant = action({
     const modeInstruction: Record<string, string> = {
       do: `Make the change. Return "settings" containing the full updated settings object and a short "reply" describing what you changed.`,
       teach: `Do NOT change anything. Explain in simple language, step by step, how the member can make this change themselves. Put the steps in a "steps" array of short strings and leave "settings" out.`,
-      show: `Do NOT change anything. Give numbered instructions that point at the visual editor controls (Background, Text colours, Boxes, Banner, Music player, Decorations). Put them in "steps" and leave "settings" out.`,
+      show: `Do NOT change anything. Give numbered instructions that name the real controls the member can see: the simple editor tabs (Start here, Presets, Background, Colours, Text & fonts, Boxes, Banner & photo, Layout, Music player, Decorations, Effects, Find images), the AI designer tab itself, or the code editor tabs (My CSS, My HTML). Put them in "steps" and leave "settings" out.`,
       code: `Write scoped CSS for the change. Put it in "css" (plain CSS, no <style> tags, no @import) and explain briefly in "reply". Also return the same CSS inside settings.advancedCss so the change sticks.`,
     };
 
