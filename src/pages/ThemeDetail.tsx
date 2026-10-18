@@ -51,7 +51,9 @@ export default function ThemeDetail() {
 
   const theme = data.theme;
   const settings = normalizeSettings(theme.settings);
-  const css = theme.css || buildThemeCss(settings);
+  // rebuild rather than trusting the stored css: older saves wrapped picture
+  // URLs incorrectly, which hides banner and background pictures
+  const css = buildThemeCss(settings, settings.advancedCss);
 
   function exportCss() {
     const blob = new Blob(

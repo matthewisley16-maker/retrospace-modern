@@ -365,6 +365,14 @@ export default function Editor() {
         setThemeTags(preset.tags.join(", "));
       }
     }
+    // a banner uploaded from account settings lives on the profile, so show it
+    // in the preview even when the saved layout has no banner picture yet
+    if (!base.banner.imageUrl && profile?.bannerUrl) {
+      base = {
+        ...base,
+        banner: { ...base.banner, imageUrl: profile.bannerUrl },
+      };
+    }
     setDraft(base);
     setCssText(base.advancedCss);
     setHtmlText(base.customHtml ?? "");

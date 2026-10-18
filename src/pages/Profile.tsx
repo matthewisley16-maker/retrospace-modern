@@ -122,10 +122,10 @@ export default function Profile() {
         banner: { ...savedSettings.banner, imageUrl: uploadedBanner },
       }
     : savedSettings;
-  const css =
-    uploadedBanner || !profile.themeCss
-      ? buildThemeCss(settings, settings.advancedCss)
-      : profile.themeCss;
+  // Rebuild from the saved settings instead of trusting the stored blob: older
+  // versions wrote picture URLs without url("…"), which browsers drop, so a
+  // stored themeCss can hide a banner that is actually saved.
+  const css = buildThemeCss(settings, settings.advancedCss);
   const showFavorites = isOwner || (profile.privacy?.showFavoriteThings ?? true);
   const showTop8 = isOwner || (profile.privacy?.showTop8 ?? true);
   const top8 = (showTop8 ? (friendsData?.top8 ?? []) : []).map((row) => ({
