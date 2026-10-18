@@ -22,6 +22,16 @@ import {
   sanitizeScopedCss,
   type ThemeSettings,
 } from "./lib/themeCore";
+import {
+  cleanArtworkUrl,
+  cleanHttpsUrl,
+  findTrack,
+  resolvePlaylist,
+  resolveProfileSong,
+  resolveTrack,
+  selectionReferences,
+  trackKey,
+} from "./lib/music";
 
 export const DEFAULT_PRIVACY = {
   profilePublic: true,
@@ -62,6 +72,11 @@ export const current = query({
     if (!profile) return null;
     return {
       ...profile,
+      // uploads are re-signed on every read so the player never holds a
+      // temporary URL that has since expired
+      playlist: await resolvePlaylist(ctx, profile.playlist ?? []),
+      profileSong: await resolveProfileSong(ctx, profile),
+      profileSongHidden: profile.profileSongHidden ?? false,
       privacy: profile.privacy ?? DEFAULT_PRIVACY,
       profileViews: profile.profileViews ?? 0,
       settings: normalizeSettings(profile.themeSettings ?? defaultSettings()),
@@ -163,7 +178,14 @@ export const byHandle = query({
       };
     }
     return {
-      profile,
+      profile: {
+        ...profile,
+        playlist: await resolvePlaylist(ctx, profile.playlist ?? []),
+        // visitors get the same live audio link the owner does, so playback
+        // works in another browser or on a phone
+        profileSong: await resolveProfileSong(ctx, profile),
+        profileSongHidden: profile.profileSongHidden ?? false,
+      },
       viewer: viewer ? { _id: viewer._id, handle: viewer.handle } : null,
       blocked: false,
       canView: true,
