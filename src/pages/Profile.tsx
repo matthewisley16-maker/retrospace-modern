@@ -109,10 +109,23 @@ export default function Profile() {
   }
 
   const profile = result.profile;
-  const settings = normalizeSettings(
+  const savedSettings = normalizeSettings(
     profile.themeSettings ?? defaultSettings(),
   );
-  const css = profile.themeCss || buildThemeCss(settings, settings.advancedCss);
+  // a banner uploaded from account settings lives on the profile; show it even
+  // when the saved layout has no banner picture of its own
+  const uploadedBanner =
+    !savedSettings.banner.imageUrl && profile.bannerUrl ? profile.bannerUrl : "";
+  const settings = uploadedBanner
+    ? {
+        ...savedSettings,
+        banner: { ...savedSettings.banner, imageUrl: uploadedBanner },
+      }
+    : savedSettings;
+  const css =
+    uploadedBanner || !profile.themeCss
+      ? buildThemeCss(settings, settings.advancedCss)
+      : profile.themeCss;
   const showFavorites = isOwner || (profile.privacy?.showFavoriteThings ?? true);
   const showTop8 = isOwner || (profile.privacy?.showTop8 ?? true);
   const top8 = (showTop8 ? (friendsData?.top8 ?? []) : []).map((row) => ({

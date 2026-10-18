@@ -15,6 +15,7 @@ import {
 import { MOOD_EMOTICONS, SCENE_CHOICES, sceneLabel } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
+import { imageFileProblem, uploadToStorage } from "@/lib/upload";
 import { useMutation, useQuery } from "convex/react";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -31,7 +32,8 @@ export default function Settings() {
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
   const setAvatar = useMutation(api.profiles.setAvatarFromStorage);
   const setBanner = useMutation(api.profiles.setBannerFromStorage);
-  const { busy, error, ok, run, setError } = useSubmit();
+  const clearBanner = useMutation(api.profiles.clearBanner);
+  const { busy, error, ok, run, setError, setOk } = useSubmit();
 
   type FormValues = {
     displayName: string;
@@ -54,6 +56,7 @@ export default function Settings() {
   // edits the member has typed; everything else mirrors the saved profile
   const [edits, setEdits] = useState<Partial<FormValues>>({});
   const [uploading, setUploading] = useState<"avatar" | "banner" | null>(null);
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [confirmText, setConfirmText] = useState("");
   const avatarInput = useRef<HTMLInputElement>(null);
   const bannerInput = useRef<HTMLInputElement>(null);
@@ -104,29 +107,40 @@ export default function Settings() {
   }
 
   async function upload(kind: "avatar" | "banner", file: File) {
+    const problem = imageFileProblem(file);
+    if (problem) {
+      setError(problem);
+      setOk(null);
+      return;
+    }
     setUploading(kind);
+    setUploadPercent(0);
     setError(null);
+    setOk(null);
     try {
       const uploadUrl = await generateUploadUrl({});
-      const response = await fetch(uploadUrl, {
-        method: "POST",
-        headers: { "Content-Type": file.type || "image/png" },
-        body: file,
-      });
-      if (!response.ok) throw new Error("The upload failed. Try a smaller image.");
-      const payload = (await response.json()) as { storageId?: string };
-      if (!payload.storageId) throw new Error("The upload returned no file id.");
+      const storageId = (await uploadToStorage(
+        uploadUrl,
+        file,
+        setUploadPercent,
+      )) as never;
+
       if (kind === "avatar") {
-        await setAvatar({ storageId: payload.storageId as never });
+        await setAvatar({ storageId });
         if (avatarInput.current) avatarInput.current.value = "";
+        setOk("Profile picture saved.");
       } else {
-        await setBanner({ storageId: payload.storageId as never });
+        await setBanner({ storageId });
         if (bannerInput.current) bannerInput.current.value = "";
+        setOk(
+          "Banner saved to your profile and to your layout — open your page to see it.",
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
       setUploading(null);
+      setUploadPercent(null);
     }
   }
 
@@ -404,7 +418,7 @@ export default function Settings() {
             <input
               ref={avatarInput}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
               disabled={uploading !== null}
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -412,7 +426,9 @@ export default function Settings() {
               }}
             />
             {uploading === "avatar" ? (
-              <div className="retro-meta">Uploading…</div>
+              <div className="retro-meta">
+                Uploading… {uploadPercent ?? 0}%
+              </div>
             ) : null}
             <p className="retro-meta" style={{ marginBottom: 0 }}>
               Square pictures look best. Uploads go to this site's own storage.
@@ -432,7 +448,7 @@ export default function Settings() {
             <input
               ref={bannerInput}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
               disabled={uploading !== null}
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -440,11 +456,30 @@ export default function Settings() {
               }}
             />
             {uploading === "banner" ? (
-              <div className="retro-meta">Uploading…</div>
+              <div className="retro-meta">
+                Uploading… {uploadPercent ?? 0}%
+              </div>
+            ) : null}
+            {profile.bannerUrl ? (
+              <div style={{ marginTop: 4 }}>
+                <Btn
+                  small
+                  disabled={busy || uploading !== null}
+                  onClick={() =>
+                    void run(
+                      () => clearBanner({}),
+                      "Banner removed from your profile and your layout.",
+                    )
+                  }
+                >
+                  remove banner
+                </Btn>
+              </div>
             ) : null}
             <p className="retro-meta" style={{ marginBottom: 0 }}>
-              Wide images (about 4:1) look best. You can also set a banner in the
-              layout editor.
+              PNG, JPG, WebP or GIF, up to 8 MB. Wide images (about 4:1) look
+              best. The banner is saved to your profile and used by your layout
+              straight away.
             </p>
           </Box>
 

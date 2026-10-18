@@ -29,8 +29,10 @@ import {
   type SectionKey,
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
+import { ValueSlider as Slider } from "@/components/ValueSlider";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
+import { audioFileProblem, imageFileProblem, uploadToStorage } from "@/lib/upload";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -67,10 +69,12 @@ function UploadButton({
   label,
   busy,
   onPick,
+  accept = "image/*",
 }: {
   label: string;
   busy: boolean;
   onPick: (file: File) => void;
+  accept?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -86,7 +90,7 @@ function UploadButton({
       <input
         ref={input}
         type="file"
-        accept="image/*"
+        accept={accept}
         style={{ display: "none" }}
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -236,42 +240,6 @@ function ColorRow({
   );
 }
 
-function Slider({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  suffix = "px",
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  suffix?: string;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <div style={{ marginBottom: 4 }}>
-      <div style={{ fontSize: 10 }}>
-        {label}: {value}
-        {suffix}
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(event) => onChange(Number(event.target.value))}
-        style={{ width: "100%" }}
-      />
-    </div>
-  );
-}
-
 export default function Editor() {
   const session = useSession();
   const navigate = useNavigate();
@@ -292,6 +260,12 @@ export default function Editor() {
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
   const uploadImage = useMutation(api.profiles.uploadImage);
   const setAvatarFromStorage = useMutation(api.profiles.setAvatarFromStorage);
+  const setBannerFromStorage = useMutation(api.profiles.setBannerFromStorage);
+  const clearBanner = useMutation(api.profiles.clearBanner);
+  const addPlaylistTrack = useMutation(api.profiles.addPlaylistTrack);
+  const setProfileSong = useMutation(api.profiles.setProfileSong);
+  const clearProfileSong = useMutation(api.profiles.clearProfileSong);
+  const myThemes = useQuery(api.themes.mine);
 
   const generateTheme = useAction(api.ai.generateTheme);
   const assistant = useAction(api.ai.assistant);
@@ -349,6 +323,12 @@ export default function Editor() {
   const [themeTags, setThemeTags] = useState("");
 
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
+  // set when the member pressed "change picture" on an existing decoration, so
+  // the next picture chosen replaces it instead of adding another one
+  const [replaceDecoId, setReplaceDecoId] = useState<string | null>(null);
+  const [songBusy, setSongBusy] = useState(false);
+  const [songPercent, setSongPercent] = useState<number | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   // pictures the member chose, with whatever the source told us about them —
   // saved with the layout so the credit travels with it
@@ -400,6 +380,37 @@ export default function Editor() {
   }, [ready, profile, themeParam, themeDoc, presetParam, aiStatus, imageProviders]);
 
   const css = useMemo(() => buildThemeCss(draft, cssText), [draft, cssText]);
+
+  /**
+   * Pictures this member already put on the site: their own uploads (profile
+   * picture, banner, background, decorations), pictures used by layouts they
+   * made, and anything picked in this session. One picker, no second library.
+   */
+  const myPictures = useMemo(() => {
+    const urls: string[] = [];
+    const add = (value?: string) => {
+      if (value && value.startsWith("https://") && !urls.includes(value)) urls.push(value);
+    };
+    add(profile?.avatarUrl);
+    add(profile?.bannerUrl);
+    const stored = profile?.themeSettings;
+    if (stored) {
+      add(stored.background.imageUrl);
+      add(stored.banner.imageUrl);
+      for (const decoration of stored.decorations) {
+        if (decoration.kind === "image") add(decoration.value);
+      }
+    }
+    for (const theme of myThemes?.themes ?? []) {
+      add(theme.preview.background.imageUrl);
+      add(theme.preview.banner.imageUrl);
+      for (const decoration of theme.preview.decorations) {
+        if (decoration.kind === "image") add(decoration.value);
+      }
+    }
+    for (const url of pickedImages) add(url);
+    return urls.slice(0, 24);
+  }, [profile, myThemes, pickedImages]);
 
   const sample: BoardProfile = {
     displayName: profile?.displayName ?? "Vesper Kane",
@@ -683,6 +694,17 @@ export default function Editor() {
       }));
     } else if (target === "banner") {
       apply((settings) => ({ ...settings, banner: { ...settings.banner, imageUrl: url } }));
+    } else if (replaceDecoId) {
+      const id = replaceDecoId;
+      setReplaceDecoId(null);
+      apply((settings) => ({
+        ...settings,
+        decorations: settings.decorations.map((row) =>
+          row.id === id ? { ...row, kind: "image" as const, value: url } : row,
+        ),
+      }));
+      setOk("That decoration now uses your new picture.");
+      return;
     } else {
       const decoration: Decoration = {
         id: `img-${Date.now()}`,
@@ -706,24 +728,39 @@ export default function Editor() {
   /**
    * Uploads the chosen file to Convex storage and drops it straight into the
    * layout — background, banner, decoration or the profile picture itself.
+   * The banner is written to the profile immediately: a preview-only upload
+   * was the reason uploading a banner used to look like it did nothing.
    */
   async function uploadPicture(file: File, target: PictureTarget) {
+    const problem = imageFileProblem(file);
+    if (problem) {
+      setError(problem);
+      setOk(null);
+      return;
+    }
     setUploadBusy(true);
+    setUploadPercent(0);
     setError(null);
     try {
       const uploadUrl = await generateUploadUrl({});
-      const response = await fetch(uploadUrl, {
-        method: "POST",
-        headers: { "Content-Type": file.type || "image/png" },
-        body: file,
-      });
-      if (!response.ok) throw new Error("The upload failed.");
-      const payload = (await response.json()) as { storageId?: string };
-      if (!payload.storageId) throw new Error("The upload returned no file id.");
-      const storageId = payload.storageId as never;
+      const storageId = (await uploadToStorage(
+        uploadUrl,
+        file,
+        setUploadPercent,
+      )) as never;
+
       if (target === "avatar") {
         await setAvatarFromStorage({ storageId });
         setOk("New profile picture saved to your profile.");
+        return;
+      }
+      if (target === "banner") {
+        const saved = await setBannerFromStorage({ storageId });
+        apply((settings) => ({
+          ...settings,
+          banner: { ...settings.banner, imageUrl: saved.url },
+        }));
+        setOk("Banner uploaded and saved — it is on your profile now.");
         return;
       }
       const url = await uploadImage({ storageId });
@@ -732,7 +769,52 @@ export default function Editor() {
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
       setUploadBusy(false);
+      setUploadPercent(null);
     }
+  }
+
+  /** Uploads an audio file into the existing library and plays it on the profile. */
+  async function uploadSong(file: File) {
+    const problem = audioFileProblem(file);
+    if (problem) {
+      setError(problem);
+      setOk(null);
+      return;
+    }
+    setSongBusy(true);
+    setSongPercent(0);
+    setError(null);
+    try {
+      const uploadUrl = await generateUploadUrl({});
+      const storageId = (await uploadToStorage(
+        uploadUrl,
+        file,
+        setSongPercent,
+      )) as never;
+      const added = await addPlaylistTrack({
+        title: file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 80) || "my song",
+        artist: profile?.displayName ?? "myself",
+        storageId,
+      });
+      // uploaded songs go straight on the profile, the MySpace way
+      await setProfileSong({ trackId: added.id });
+      setOk("Song uploaded and set as your profile music.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The song could not be uploaded.");
+    } finally {
+      setSongBusy(false);
+      setSongPercent(null);
+    }
+  }
+
+  function moveDecoration(index: number, delta: number) {
+    apply((settings) => {
+      const rows = [...settings.decorations];
+      const to = index + delta;
+      if (to < 0 || to >= rows.length) return settings;
+      [rows[index], rows[to]] = [rows[to], rows[index]];
+      return { ...settings, decorations: rows };
+    });
   }
 
   async function validateAndUse() {
@@ -1407,14 +1489,43 @@ export default function Editor() {
             <div className="retro-subbox" style={{ marginBottom: 6 }}>
               <b>Upload your own banner</b>
               <div className="retro-meta" style={{ marginBottom: 3 }}>
-                A wide picture works best. It is stretched across the top of your
-                page.
+                A wide picture works best (PNG, JPG, WebP or GIF). It is saved to
+                your profile the moment it finishes uploading.
               </div>
-              <UploadButton
-                label="Upload a banner"
-                busy={uploadBusy}
-                onPick={(file) => void uploadPicture(file, "banner")}
-              />
+              <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
+                <UploadButton
+                  label="Upload a banner"
+                  busy={uploadBusy}
+                  onPick={(file) => void uploadPicture(file, "banner")}
+                />
+                {uploadBusy && uploadPercent !== null ? (
+                  <span className="retro-meta">uploading… {uploadPercent}%</span>
+                ) : null}
+                {draft.banner.imageUrl ? (
+                  <Btn
+                    small
+                    disabled={busy || uploadBusy}
+                    onClick={() =>
+                      void run(async () => {
+                        await clearBanner({});
+                        apply((settings) => ({
+                          ...settings,
+                          banner: { ...settings.banner, imageUrl: "" },
+                        }));
+                      }, "Banner removed from your profile.")
+                    }
+                  >
+                    remove banner
+                  </Btn>
+                ) : null}
+              </div>
+              {draft.banner.imageUrl ? (
+                <img
+                  className="editor-banner-thumb"
+                  src={draft.banner.imageUrl}
+                  alt="Your banner"
+                />
+              ) : null}
             </div>
             <Field label="Words on the banner" hint="leave empty to show your name">
               <TextInput
@@ -1717,6 +1828,79 @@ export default function Editor() {
               Choose “hidden” to keep your page silent. Visitors start playback
               themselves — browsers refuse to autoplay sound.
             </p>
+
+            <div className="retro-subbox">
+              <b>Your profile song</b>
+              {(profile?.playlist?.length ?? 0) === 0 ? (
+                <div className="retro-meta">
+                  Nothing in your music library yet. Upload a song below and it
+                  plays on your profile.
+                </div>
+              ) : (
+                (profile?.playlist ?? []).map((track) => {
+                  const playing =
+                    Boolean(track.id) && profile?.profileSong?.trackId === track.id;
+                  return (
+                    <div
+                      key={track.id ?? track.title}
+                      style={{ display: "flex", gap: 4, alignItems: "center", padding: "2px 0" }}
+                    >
+                      <span style={{ flex: 1, fontSize: 10 }}>
+                        {track.title} — {track.artist}
+                      </span>
+                      {playing ? (
+                        <b style={{ fontSize: 10 }}>♥ playing</b>
+                      ) : (
+                        <Btn
+                          small
+                          variant="primary"
+                          disabled={busy || !track.url}
+                          onClick={() =>
+                            void run(
+                              () => setProfileSong({ trackId: track.id as string }),
+                              `“${track.title}” is now your profile music.`,
+                            )
+                          }
+                        >
+                          play this
+                        </Btn>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+
+              <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
+                <UploadButton
+                  label="+ upload a song"
+                  accept="audio/*"
+                  busy={songBusy}
+                  onPick={(file) => void uploadSong(file)}
+                />
+                {songBusy && songPercent !== null ? (
+                  <span className="retro-meta">uploading… {songPercent}%</span>
+                ) : null}
+                {profile?.profileSong ? (
+                  <Btn
+                    small
+                    disabled={busy || songBusy}
+                    onClick={() =>
+                      void run(
+                        () => clearProfileSong({}),
+                        "Profile music removed. The song stays in your library.",
+                      )
+                    }
+                  >
+                    remove profile music
+                  </Btn>
+                ) : null}
+              </div>
+              <div className="retro-meta" style={{ marginTop: 3 }}>
+                Upload MP3, OGG, WAV, M4A or FLAC — the upload is added to your
+                existing music library and set as your profile song.
+              </div>
+            </div>
+
             <BtnLink to="/music" small variant="primary">
               Manage my playlist
             </BtnLink>
@@ -1772,6 +1956,43 @@ export default function Editor() {
                 onPick={(file) => void uploadPicture(file, "deco")}
               />
             </div>
+            {uploadBusy && uploadPercent !== null ? (
+              <div className="retro-meta">uploading… {uploadPercent}%</div>
+            ) : null}
+
+            {replaceDecoId ? (
+              <div className="retro-subbox">
+                Replacing a decoration: choose a picture below, search for one, or
+                upload a new one.{" "}
+                <Btn small onClick={() => setReplaceDecoId(null)}>
+                  cancel
+                </Btn>
+              </div>
+            ) : null}
+
+            {myPictures.length > 0 ? (
+              <div className="retro-subbox">
+                <b>Your pictures</b>
+                <div className="retro-meta" style={{ marginBottom: 3 }}>
+                  Pictures you already uploaded or used on this site. Click one to
+                  use it as a decoration.
+                </div>
+                <div className="editor-picture-grid">
+                  {myPictures.map((url) => (
+                    <button
+                      key={url}
+                      type="button"
+                      className="editor-picture-chip"
+                      title={url}
+                      onClick={() => applyImage(url, "deco")}
+                    >
+                      <img src={url} alt="" loading="lazy" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
             {draft.decorations.length === 0 ? (
               <Empty>No decorations yet. Add an emoji or a picture.</Empty>
             ) : (
@@ -1782,18 +2003,55 @@ export default function Editor() {
                       {decoration.kind === "emoji" ? decoration.value : "image"}{" "}
                       <span className="retro-meta">#{index + 1}</span>
                     </b>
-                    <Btn
-                      small
-                      onClick={() =>
-                        apply((settings) => ({
-                          ...settings,
-                          decorations: settings.decorations.filter((row) => row.id !== decoration.id),
-                        }))
-                      }
-                    >
-                      remove
-                    </Btn>
+                    <span style={{ display: "flex", gap: 3, alignItems: "center" }}>
+                      <Btn
+                        small
+                        disabled={index === 0}
+                        title="move earlier"
+                        onClick={() => moveDecoration(index, -1)}
+                      >
+                        ↑
+                      </Btn>
+                      <Btn
+                        small
+                        disabled={index === draft.decorations.length - 1}
+                        title="move later"
+                        onClick={() => moveDecoration(index, 1)}
+                      >
+                        ↓
+                      </Btn>
+                      {decoration.kind === "image" ? (
+                        <Btn
+                          small
+                          onClick={() => {
+                            setReplaceDecoId(decoration.id);
+                            setImageTarget("deco");
+                          }}
+                        >
+                          change picture
+                        </Btn>
+                      ) : null}
+                      <Btn
+                        small
+                        onClick={() =>
+                          apply((settings) => ({
+                            ...settings,
+                            decorations: settings.decorations.filter((row) => row.id !== decoration.id),
+                          }))
+                        }
+                      >
+                        remove
+                      </Btn>
+                    </span>
                   </div>
+                  {decoration.kind === "image" ? (
+                    <img
+                      className="editor-deco-thumb"
+                      src={decoration.value}
+                      alt=""
+                      loading="lazy"
+                    />
+                  ) : null}
                   <Slider
                     label="Across"
                     value={decoration.x}

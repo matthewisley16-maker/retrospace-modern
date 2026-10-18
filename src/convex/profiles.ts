@@ -584,14 +584,48 @@ export const setAvatarFromStorage = mutation({
   },
 });
 
+/**
+ * Saves an uploaded banner.
+ *
+ * The picture a visitor sees on the profile comes from the layout
+ * (`themeSettings.banner.imageUrl`, compiled into `themeCss`), while
+ * `bannerUrl` is what account settings shows. Writing only one of them is why
+ * uploading a banner used to look like it did nothing, so this records both
+ * and rebuilds the CSS right away.
+ */
 export const setBannerFromStorage = mutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     const me = await requireProfile(ctx);
     const url = await ctx.storage.getUrl(storageId);
     if (!url) throw new Error("That upload could not be read back.");
-    await ctx.db.patch(me._id, { bannerUrl: url, lastActiveAt: Date.now() });
-    return url;
+
+    const settings = normalizeSettings(me.themeSettings ?? defaultSettings());
+    settings.banner.imageUrl = url;
+    await ctx.db.patch(me._id, {
+      bannerUrl: url,
+      themeSettings: settings,
+      themeCss: buildThemeCss(settings, settings.advancedCss),
+      lastActiveAt: Date.now(),
+    });
+    return { url, settings };
+  },
+});
+
+/** Removes the banner from the account and from the layout. */
+export const clearBanner = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const me = await requireProfile(ctx);
+    const settings = normalizeSettings(me.themeSettings ?? defaultSettings());
+    settings.banner.imageUrl = "";
+    await ctx.db.patch(me._id, {
+      bannerUrl: undefined,
+      themeSettings: settings,
+      themeCss: buildThemeCss(settings, settings.advancedCss),
+      lastActiveAt: Date.now(),
+    });
+    return { cleared: true };
   },
 });
 
