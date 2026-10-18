@@ -2,6 +2,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ProfileBoard } from "@/components/ProfileBoard";
 import type { Track } from "@/components/MusicPlayer";
+import { TextEditBar } from "@/components/TextEditBar";
 import { Btn, BtnLink, Field, Notice, Select, TextInput } from "@/components/retro";
 import {
   FONT_CHOICES,
@@ -13,6 +14,7 @@ import {
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
 import { imageFileProblem, uploadToStorage } from "@/lib/upload";
+import { profilePatch, type TextTarget } from "@/lib/editableText";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
 import { useMutation, useQuery } from "convex/react";
@@ -24,6 +26,10 @@ import { useMemo, useRef, useState } from "react";
  * Everything here is a picture or a control: the member sees their own profile
  * laid out with the settings they are choosing, and nothing raw (no HTML, no
  * CSS) is ever shown. The advanced code editor stays in /editor under "code".
+ *
+ * The preview is live, so clicking a piece of text opens the same inline editor
+ * the full editor uses: profile text saves to the profile, banner words and the
+ * custom box save with the theme.
  */
 
 const COLOUR_ROWS: {
@@ -143,6 +149,7 @@ export function ThemeStudio() {
   const profile = useQuery(api.profiles.current);
   const friendsData = useQuery(api.friends.list, {});
   const saveTheme = useMutation(api.profiles.saveTheme);
+  const updateProfile = useMutation(api.profiles.update);
   const resetTheme = useMutation(api.profiles.resetTheme);
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
   const uploadImage = useMutation(api.profiles.uploadImage);
@@ -164,6 +171,15 @@ export function ThemeStudio() {
   const [history, setHistory] = useState<ThemeSettings[]>([]);
   const [dirty, setDirty] = useState(false);
   const [uploading, setUploading] = useState<"background" | "banner" | null>(null);
+  // clicking text in the preview edits it here, exactly like the full editor
+  const [textEdit, setTextEdit] = useState<{
+    target: TextTarget;
+    value: string;
+    /** the unsaved settings at the moment it was opened, restored on cancel */
+    originalEdits: ThemeSettings | null;
+    saving: boolean;
+    error: string | null;
+  } | null>(null);
 
   const current = edits ?? saved;
 
@@ -176,6 +192,90 @@ export function ThemeStudio() {
     setEdits(next);
     setDirty(true);
     setError("");
+  }
+
+  /* ---------------- click-to-edit text in the preview ---------------- */
+
+  function currentText(target: TextTarget): string {
+    if (target.kind === "profile") {
+      const row = profile as unknown as Record<string, unknown> | null;
+      return String(row?.[target.field] ?? "");
+    }
+    return target.field === "banner.title" ? current.banner.title : current.customHtml;
+  }
+
+  function openTextEdit(target: TextTarget) {
+    setError("");
+    setTextEdit({
+      target,
+      value: currentText(target),
+      originalEdits: edits,
+      saving: false,
+      error: null,
+    });
+  }
+
+  function changeText(value: string) {
+    const edit = textEdit;
+    setTextEdit((open) => (open ? { ...open, value, error: null } : open));
+    if (!edit || edit.target.kind !== "layout") return;
+    // banner words and the custom box are part of the theme, so the preview
+    // follows every keystroke — the member sees the words land before saving
+    const field = edit.target.field;
+    setEdits((base) => {
+      const start = base ?? saved;
+      return field === "banner.title"
+        ? { ...start, banner: { ...start.banner, title: value } }
+        : { ...start, customHtml: value };
+    });
+    setDirty(true);
+  }
+
+  function cancelTextEdit() {
+    const edit = textEdit;
+    if (edit?.target.kind === "layout") {
+      setEdits(edit.originalEdits);
+      setDirty(edit.originalEdits !== null);
+      setError("");
+    }
+    setTextEdit(null);
+  }
+
+  async function saveTextEdit() {
+    const edit = textEdit;
+    if (!edit) return;
+    setTextEdit({ ...edit, saving: true, error: null });
+    try {
+      if (edit.target.kind === "profile") {
+        await updateProfile(profilePatch(edit.target.field, edit.value));
+      } else {
+        // one authoritative store for layout text: the profile's theme settings
+        const start = edits ?? saved;
+        const next = normalizeSettings(
+          edit.target.field === "banner.title"
+            ? { ...start, banner: { ...start.banner, title: edit.value } }
+            : { ...start, customHtml: edit.value },
+        );
+        await saveTheme({ settings: next });
+        setEdits(next);
+        setDirty(false);
+        setHistory([]);
+      }
+      setTextEdit(null);
+    } catch (cause) {
+      setTextEdit((open) =>
+        open
+          ? {
+              ...open,
+              saving: false,
+              error:
+                cause instanceof Error
+                  ? cause.message
+                  : "That text could not be saved.",
+            }
+          : open,
+      );
+    }
   }
 
   const choices = useMemo(() => {
@@ -249,6 +349,38 @@ export function ThemeStudio() {
         Loading your theme…
       </p>
     );
+  }
+
+  // the preview always shows the member's real text; while a profile field is
+  // being typed it shows the in-progress value so the page never lags behind
+  const boardProfile = {
+    displayName: profile.displayName,
+    handle: profile.handle,
+    moodEmoticon: profile.moodEmoticon,
+    headline: profile.headline,
+    location: profile.location,
+    age: profile.age,
+    gender: profile.gender,
+    avatarUrl: profile.avatarUrl,
+    bio: profile.bio,
+    whoIdLikeToMeet: profile.whoIdLikeToMeet,
+    interests: profile.interests,
+    favoriteMusic: profile.favoriteMusic,
+    favoriteMovies: profile.favoriteMovies,
+    favoriteTv: profile.favoriteTv,
+    favoriteBooks: profile.favoriteBooks,
+    heroes: profile.heroes,
+    songTitle: profile.songTitle,
+    songArtist: profile.songArtist,
+    profileViews: profile.profileViews ?? 0,
+    createdAt: profile.createdAt,
+    lastActiveAt: profile.lastActiveAt,
+    scene: profile.scene,
+    showOnlineStatus: profile.privacy?.showOnlineStatus ?? true,
+  };
+  if (textEdit?.target.kind === "profile") {
+    (boardProfile as unknown as Record<string, unknown>)[textEdit.target.field] =
+      textEdit.value;
   }
 
   return (
@@ -631,41 +763,32 @@ export function ThemeStudio() {
 
         <div>
           <div className="theme-studio-preview-label retro-meta">
-            What visitors see
+            What visitors see · click any words to change them
           </div>
+          {textEdit ? (
+            <TextEditBar
+              draft={textEdit}
+              onCancel={cancelTextEdit}
+              onChange={changeText}
+              onSave={() => void saveTextEdit()}
+              actions={
+                <BtnLink to="/editor" small>
+                  full editor
+                </BtnLink>
+              }
+            />
+          ) : null}
           <div className="theme-studio-preview">
             <ProfileBoard
-              profile={{
-                displayName: profile.displayName,
-                handle: profile.handle,
-                moodEmoticon: profile.moodEmoticon,
-                headline: profile.headline,
-                location: profile.location,
-                age: profile.age,
-                gender: profile.gender,
-                avatarUrl: profile.avatarUrl,
-                bio: profile.bio,
-                whoIdLikeToMeet: profile.whoIdLikeToMeet,
-                interests: profile.interests,
-                favoriteMusic: profile.favoriteMusic,
-                favoriteMovies: profile.favoriteMovies,
-                favoriteTv: profile.favoriteTv,
-                favoriteBooks: profile.favoriteBooks,
-                heroes: profile.heroes,
-                songTitle: profile.songTitle,
-                songArtist: profile.songArtist,
-                profileViews: profile.profileViews ?? 0,
-                createdAt: profile.createdAt,
-                lastActiveAt: profile.lastActiveAt,
-                scene: profile.scene,
-                showOnlineStatus: profile.privacy?.showOnlineStatus ?? true,
-              }}
+              profile={boardProfile}
               settings={current}
               css={css}
               tracks={tracks}
               top8={top8}
               friendsCount={friendsData?.friends.length ?? 0}
               hidePlayer={profile.profileSongHidden}
+              onEditText={openTextEdit}
+              editingText={textEdit?.target ?? null}
             />
           </div>
         </div>

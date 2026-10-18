@@ -155,6 +155,16 @@ export function ProfileBoard({
     );
   }
 
+  /**
+   * A field the member has not filled in yet. On a live profile it reads as
+   * ordinary muted text; in a preview it stays clickable, so an empty field can
+   * be filled in from the page itself.
+   */
+  function placeholder(target: TextTarget, fallback: string) {
+    const muted = <span className="ms-muted">{fallback}</span>;
+    return onEditText ? textSpan(target, muted) : muted;
+  }
+
   const part = (name: string) => ({
     "data-ms-part": name,
     onClick: selectable
@@ -199,7 +209,12 @@ export function ProfileBoard({
               <tr>
                 <th>Mood</th>
                 <td>
-                  {profile.moodEmoticon ? `${profile.moodEmoticon} ` : ""}
+                  {profile.moodEmoticon
+                    ? textSpan(
+                        { kind: "profile", field: "moodEmoticon" },
+                        profile.moodEmoticon,
+                      )
+                    : placeholder({ kind: "profile", field: "moodEmoticon" }, "add a mood")}{" "}
                   {textSpan(
                     { kind: "profile", field: "headline" },
                     profile.headline,
@@ -212,15 +227,33 @@ export function ProfileBoard({
               </tr>
               <tr>
                 <th>Location</th>
-                <td>{profile.location || "not saying"}</td>
+                <td>
+                  {profile.location
+                    ? textSpan(
+                        { kind: "profile", field: "location" },
+                        profile.location,
+                      )
+                    : placeholder({ kind: "profile", field: "location" }, "not saying")}
+                </td>
               </tr>
               <tr>
                 <th>Age</th>
-                <td>{profile.age ?? "—"}</td>
+                <td>
+                  {profile.age === null || profile.age === undefined
+                    ? placeholder({ kind: "profile", field: "age" }, "—")
+                    : textSpan(
+                        { kind: "profile", field: "age" },
+                        String(profile.age),
+                      )}
+                </td>
               </tr>
               <tr>
                 <th>Gender</th>
-                <td>{profile.gender || "—"}</td>
+                <td>
+                  {profile.gender
+                    ? textSpan({ kind: "profile", field: "gender" }, profile.gender)
+                    : placeholder({ kind: "profile", field: "gender" }, "—")}
+                </td>
               </tr>
               <tr>
                 <th>Views</th>

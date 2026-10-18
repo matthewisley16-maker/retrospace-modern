@@ -30,11 +30,11 @@ import {
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
 import { ValueSlider as Slider } from "@/components/ValueSlider";
+import { TextEditBar } from "@/components/TextEditBar";
 import {
+  profilePatch,
   textLabel,
-  textMeta,
   textPanel,
-  type ProfilePatch,
   type TextTarget,
 } from "@/lib/editableText";
 import { moveSection } from "@/lib/sectionOrder";
@@ -602,8 +602,7 @@ export default function Editor() {
     setTextEdit({ ...edit, saving: true, error: null });
     try {
       if (edit.target.kind === "profile") {
-        const patch = { [edit.target.field]: edit.value } as ProfilePatch;
-        await updateProfile(patch);
+        await updateProfile(profilePatch(edit.target.field, edit.value));
       } else {
         // one authoritative store for layout text: the profile's theme settings
         const next =
@@ -1074,93 +1073,23 @@ export default function Editor() {
           </Btn>
         </span>
       </div>
-      {textEdit
-        ? (() => {
-            const meta = textMeta(textEdit.target);
-            return (
-              <div
-                className="editor-textedit"
-                role="dialog"
-                aria-label={`Edit ${textLabel(textEdit.target)}`}
-              >
-                <div className="editor-textedit-head">
-                  <b>{textLabel(textEdit.target)}</b>
-                  <span className="retro-meta">
-                    {textEdit.value.length}/{meta.max}
-                    {meta.multiline ? " · shift+enter for a new line" : ""}
-                  </span>
-                  <span style={{ marginLeft: "auto", display: "flex", gap: 3 }}>
-                    <Btn small onClick={cancelTextEdit} disabled={textEdit.saving}>
-                      cancel
-                    </Btn>
-                    <Btn
-                      small
-                      variant="primary"
-                      onClick={() => void saveTextEdit()}
-                      disabled={textEdit.saving}
-                    >
-                      {textEdit.saving ? "saving…" : "save"}
-                    </Btn>
-                  </span>
-                </div>
-                {meta.multiline ? (
-                  <textarea
-                    className="editor-textedit-input"
-                    value={textEdit.value}
-                    maxLength={meta.max}
-                    rows={4}
-                    autoFocus
-                    onChange={(event) => changeText(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        event.preventDefault();
-                        cancelTextEdit();
-                      }
-                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                        event.preventDefault();
-                        void saveTextEdit();
-                      }
-                    }}
-                  />
-                ) : (
-                  <input
-                    className="editor-textedit-input"
-                    value={textEdit.value}
-                    maxLength={meta.max}
-                    autoFocus
-                    onChange={(event) => changeText(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        event.preventDefault();
-                        cancelTextEdit();
-                      }
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        void saveTextEdit();
-                      }
-                    }}
-                  />
-                )}
-                <div className="editor-textedit-foot">
-                  <span className="retro-meta">
-                    the preview updates as you type · saved to your profile, so
-                    visitors see it too
-                  </span>
-                  <button
-                    type="button"
-                    className="retro-linkish"
-                    onClick={() => setPanel(textPanel(textEdit.target))}
-                  >
-                    more text styling
-                  </button>
-                </div>
-                {textEdit.error ? (
-                  <div className="editor-textedit-error">{textEdit.error}</div>
-                ) : null}
-              </div>
-            );
-          })()
-        : null}
+      {textEdit ? (
+        <TextEditBar
+          draft={textEdit}
+          onCancel={cancelTextEdit}
+          onChange={changeText}
+          onSave={() => void saveTextEdit()}
+          actions={
+            <button
+              type="button"
+              className="retro-linkish"
+              onClick={() => setPanel(textPanel(textEdit.target))}
+            >
+              more text styling
+            </button>
+          }
+        />
+      ) : null}
       {selectedInfo || selectedSection ? (
         <div className="editor-selected">
           {selectedInfo ? (

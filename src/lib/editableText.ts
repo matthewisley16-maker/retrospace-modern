@@ -11,6 +11,10 @@
 export const PROFILE_TEXT_FIELDS = {
   displayName: { label: "Display name", max: 40, multiline: false },
   headline: { label: "Headline", max: 120, multiline: false },
+  moodEmoticon: { label: "Mood", max: 4, multiline: false },
+  location: { label: "Location", max: 60, multiline: false },
+  gender: { label: "Gender", max: 20, multiline: false },
+  age: { label: "Age", max: 3, multiline: false },
   bio: { label: "About me", max: 2000, multiline: true },
   whoIdLikeToMeet: { label: "Who I'd like to meet", max: 1000, multiline: true },
   interests: { label: "General interests", max: 1000, multiline: true },
@@ -24,7 +28,22 @@ export const PROFILE_TEXT_FIELDS = {
 export type ProfileTextField = keyof typeof PROFILE_TEXT_FIELDS;
 
 /** Only the edited field is sent to profiles.update, so other text is untouched. */
-export type ProfilePatch = Partial<Record<ProfileTextField, string>>;
+export type ProfileTextPatch = Partial<Record<Exclude<ProfileTextField, "age">, string>>;
+/** Age is the one field profiles.update takes as a number, so it is its own shape. */
+export type ProfilePatch = ProfileTextPatch | { age?: number };
+
+/**
+ * Turns what was typed into what profiles.update expects. Every field is a
+ * string except age, which the server stores as a number — a value that is not
+ * a real age clears it instead of saving nonsense.
+ */
+export function profilePatch(field: ProfileTextField, value: string): ProfilePatch {
+  if (field === "age") {
+    const age = Math.round(Number(value.trim()));
+    return { age: Number.isFinite(age) && age > 0 && age < 130 ? age : undefined };
+  }
+  return { [field]: value } as ProfileTextPatch;
+}
 
 export const LAYOUT_TEXT_FIELDS = {
   "banner.title": { label: "Banner words", max: 80, multiline: false },
