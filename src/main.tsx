@@ -2,6 +2,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { Shell } from "@/components/Shell";
 import { RequireUser } from "@/components/RequireUser";
 import { CONVEX_URL } from "@/lib/convexBackend";
+import { initSiteTheme } from "@/lib/siteTheme";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
@@ -156,6 +157,9 @@ function RouteSyncer() {
 
   return null;
 }
+
+// global light/dark shell, independent of each profile's own design
+initSiteTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

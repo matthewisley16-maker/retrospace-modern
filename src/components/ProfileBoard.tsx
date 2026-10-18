@@ -11,7 +11,7 @@ import {
   type TextTarget,
 } from "@/lib/editableText";
 import { MusicPlayer, type Track } from "@/components/MusicPlayer";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 export type BoardProfile = {
@@ -90,6 +90,7 @@ export function ProfileBoard({
   selectedPart,
   onEditText,
   editingText,
+  onReorderSection,
 }: {
   profile: BoardProfile;
   settings: ThemeSettings;
@@ -105,7 +106,14 @@ export function ProfileBoard({
   /** editor only: clicking a piece of text edits it in place */
   onEditText?: (target: TextTarget) => void;
   editingText?: TextTarget | null;
+  /** editor only: drag one section box onto another to reorder the layout */
+  onReorderSection?: (from: SectionKey, to: SectionKey, place: "before" | "after") => void;
 }) {
+  const [dragging, setDragging] = useState<{
+    from: SectionKey;
+    over: SectionKey | null;
+    place: "before" | "after";
+  } | null>(null);
   const selectable = Boolean(onSelectPart);
 
   /**
@@ -298,10 +306,77 @@ export function ProfileBoard({
     if (slots?.[key]) return slots[key];
     const content = defaultSection(key);
     if (!content) return null;
+    const draggable = Boolean(onReorderSection);
+    const dropPlace = dragging?.over === key ? dragging.place : null;
     return (
-      <div className="ms-box" key={key}>
+      <div
+        key={key}
+        className={[
+          "ms-box",
+          draggable ? "ms-box-draggable" : "",
+          dragging?.from === key ? "ms-box-dragging" : "",
+          dropPlace ? `ms-box-drop-${dropPlace}` : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        draggable={draggable || undefined}
+        onDragStart={
+          draggable
+            ? (event: React.DragEvent<HTMLDivElement>) => {
+                event.stopPropagation();
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", key);
+                setDragging({ from: key, over: null, place: "before" });
+              }
+            : undefined
+        }
+        onDragOver={
+          draggable
+            ? (event: React.DragEvent<HTMLDivElement>) => {
+                if (!dragging) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = "move";
+                const rect = event.currentTarget.getBoundingClientRect();
+                const place: "before" | "after" =
+                  event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+                setDragging((current) =>
+                  current && (current.over !== key || current.place !== place)
+                    ? { ...current, over: key, place }
+                    : current,
+                );
+              }
+            : undefined
+        }
+        onDrop={
+          draggable
+            ? (event: React.DragEvent<HTMLDivElement>) => {
+                event.preventDefault();
+                event.stopPropagation();
+                const carried = event.dataTransfer.getData("text/plain");
+                const from = (carried || dragging?.from || "") as SectionKey;
+                const place = dragging?.place ?? "before";
+                setDragging(null);
+                if (!from || from === key) return;
+                onReorderSection?.(from, key, place);
+              }
+            : undefined
+        }
+        onDragEnd={draggable ? () => setDragging(null) : undefined}
+      >
         <div className={`ms-box-header ${cls("header") ?? ""}`} {...part("header")}>
-          <span className="ms-heading">{SECTION_TITLES[key]}</span>
+          <span className="ms-box-title-row">
+            {draggable ? (
+              <span
+                className="ms-drag-handle"
+                aria-hidden="true"
+                title="Drag to move this box"
+              >
+                ⠿
+              </span>
+            ) : null}
+            <span className="ms-heading">{SECTION_TITLES[key]}</span>
+          </span>
         </div>
         <div className={`ms-box-body ${cls(key) ?? ""}`} {...part(key)}>
           {content}
@@ -312,7 +387,10 @@ export function ProfileBoard({
 
   const bannerTitle = settings.banner.title || profile.displayName;
 
-  const leftKeys: SectionKey[] = [
+  // Which side of the page a section lives on is fixed; the member's saved
+  // order decides the sequence inside each column (that is what dragging in the
+  // editor changes).
+  const LEFT_SECTION_KEYS: SectionKey[] = [
     "details",
     "interests",
     "music",
@@ -321,7 +399,8 @@ export function ProfileBoard({
     "books",
     "heroes",
   ];
-  const rightKeys = order.filter((key) => !leftKeys.includes(key));
+  const leftKeys = order.filter((key) => LEFT_SECTION_KEYS.includes(key));
+  const rightKeys = order.filter((key) => !LEFT_SECTION_KEYS.includes(key));
 
   const picture = (
     <div className={`ms-pic ${cls("profilePic") ?? ""}`} {...part("profilePic")}>

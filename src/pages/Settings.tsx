@@ -14,6 +14,7 @@ import {
 } from "@/components/retro";
 import { MOOD_EMOTICONS, SCENE_CHOICES, sceneLabel } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { useSiteTheme } from "@/lib/siteTheme";
 import { useSubmit } from "@/lib/useSubmit";
 import { imageFileProblem, uploadToStorage } from "@/lib/upload";
 import { useMutation, useQuery } from "convex/react";
@@ -29,6 +30,7 @@ export default function Settings() {
   const updatePrivacy = useMutation(api.profiles.updatePrivacy);
   const unblock = useMutation(api.profiles.unblock);
   const deleteAccount = useMutation(api.profiles.deleteAccount);
+  const { theme: siteTheme, setTheme: setSiteTheme } = useSiteTheme();
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
   const setAvatar = useMutation(api.profiles.setAvatarFromStorage);
   const setBanner = useMutation(api.profiles.setBannerFromStorage);
@@ -167,6 +169,36 @@ export default function Settings() {
 
       {error ? <Notice>{error}</Notice> : null}
       {ok ? <Notice kind="ok">{ok}</Notice> : null}
+
+      <Box title="Site appearance">
+        <p style={{ marginTop: 0 }}>
+          How the site around your profile looks — navigation, boxes, forms,
+          buttons and menus. Your profile page keeps its own colours, banner and
+          decorations exactly as you designed them.
+        </p>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className={`retro-btn ${siteTheme === "light" ? "retro-btn-primary" : ""}`}
+            aria-pressed={siteTheme === "light"}
+            onClick={() => setSiteTheme("light")}
+          >
+            ☀ Light theme
+          </button>
+          <button
+            type="button"
+            className={`retro-btn ${siteTheme === "dark" ? "retro-btn-primary" : ""}`}
+            aria-pressed={siteTheme === "dark"}
+            onClick={() => setSiteTheme("dark")}
+          >
+            ☾ Dark theme
+          </button>
+        </div>
+        <p className="retro-meta" style={{ marginBottom: 0 }}>
+          Saved in this browser, so it survives refreshing and signing out.
+          Profiles are not affected.
+        </p>
+      </Box>
 
       <div className="retro-two-col">
         <div style={{ flex: "1 1 560px", minWidth: 0 }}>

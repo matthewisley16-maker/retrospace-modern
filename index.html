@@ -12,6 +12,18 @@
   />
   <meta name="theme-color" content="#003366" />
   <title>RetroSpace — a place for friends</title>
+  <script>
+    // Apply the saved site appearance before anything paints (no wrong-theme flash).
+    (function () {
+      try {
+        if (localStorage.getItem("freeretro:site-theme") === "dark") {
+          document.documentElement.classList.add("dark");
+          document.documentElement.dataset.siteTheme = "dark";
+          document.documentElement.style.colorScheme = "dark";
+        }
+      } catch (error) {}
+    })();
+  </script>
 </head>
 
 <body>

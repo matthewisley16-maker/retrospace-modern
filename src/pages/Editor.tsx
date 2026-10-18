@@ -37,6 +37,7 @@ import {
   type ProfilePatch,
   type TextTarget,
 } from "@/lib/editableText";
+import { moveSection } from "@/lib/sectionOrder";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
 import { audioFileProblem, imageFileProblem, uploadToStorage } from "@/lib/upload";
@@ -514,6 +515,25 @@ export default function Editor() {
     if ((SECTION_KEYS as readonly string[]).includes(part)) {
       setPanel("layout");
     }
+  }
+
+  /**
+   * Drag-and-drop section order. Only `layout.order` changes, so colours, text,
+   * pictures and decorations stay attached to the section they belong to.
+   */
+  function reorderSection(
+    from: SectionKey,
+    to: SectionKey,
+    place: "before" | "after",
+  ) {
+    if (from === to) return;
+    apply((settings) => ({
+      ...settings,
+      layout: {
+        ...settings.layout,
+        order: moveSection(settings.layout.order, from, to, place),
+      },
+    }));
   }
 
   /* --------------------- click-to-edit text in the preview --------------------- */
@@ -1161,6 +1181,7 @@ export default function Editor() {
           selectedPart={selected}
           onEditText={openTextEdit}
           editingText={textEdit?.target ?? null}
+          onReorderSection={reorderSection}
         />
       </div>
       <div className="retro-meta" style={{ marginTop: 4 }}>
@@ -1926,6 +1947,11 @@ export default function Editor() {
               show my mood emoticon
             </label>
             <b style={{ fontSize: 10 }}>Section order</b>
+            <p className="retro-meta" style={{ margin: "2px 0 4px" }}>
+              Drag a box in the preview onto another box to move it there (drop
+              on the top half to go above it, bottom half to go below). The
+              arrows below do the same thing from the keyboard.
+            </p>
             <ol className="editor-order">
               {draft.layout.order.map((key, index) => (
                 <li key={key}>
