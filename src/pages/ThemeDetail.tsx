@@ -140,7 +140,13 @@ export default function ThemeDetail() {
               css={css}
               height={520}
               frameHeight={1500}
+              interactive
             />
+            <p className="retro-meta" style={{ margin: "4px 0 0" }}>
+              The sample profile has its own picture and song so you can see how
+              both look — press play in the player above to hear the sample
+              track.
+            </p>
           </Box>
 
           <Box title="About this layout">

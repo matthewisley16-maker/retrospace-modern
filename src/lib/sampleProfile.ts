@@ -22,10 +22,17 @@ export type SampleData = {
   heroes: string;
   songTitle: string;
   songArtist: string;
+  /** the sample track the preview player really plays */
+  songUrl: string;
   avatarUrl: string;
   friends: { name: string; avatarUrl: string }[];
   comments: { author: string; body: string }[];
 };
+
+const assetBase = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
+
+/** The bundled clip the sample preview plays when a visitor presses play. */
+export const SAMPLE_SONG_URL = `${assetBase}sample/profile-song.wav`;
 
 export const SAMPLE_DATA: SampleData = {
   displayName: "Vesper Kane",
@@ -47,6 +54,7 @@ export const SAMPLE_DATA: SampleData = {
   heroes: "my older cousin who took me to my first show",
   songTitle: "Helena",
   songArtist: "My Chemical Romance",
+  songUrl: SAMPLE_SONG_URL,
   avatarUrl: "",
   friends: [
     { name: "Nova Reyes", avatarUrl: "" },
@@ -76,6 +84,48 @@ function escapeHtml(value: unknown): string {
 
 function lines(value: unknown): string {
   return escapeHtml(value).replace(/\n/g, "<br />");
+}
+
+/** Only real colour syntax reaches the SVG, so a strange value cannot break out. */
+function safePaint(value: unknown, fallback: string): string {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^#[0-9a-f]{3,8}$/i.test(trimmed)) return trimmed;
+    if (/^rgba?\([0-9.,\s%]+\)$/i.test(trimmed)) return trimmed;
+  }
+  return fallback;
+}
+
+const AVATAR_GLYPHS = ["", "★", "♥", "✦", "☠", "☾"];
+
+/**
+ * A profile picture that belongs to the layout: a silhouette painted in the
+ * theme's own header and link colours. A preview always shows a face, and the
+ * face changes with the theme being previewed.
+ */
+export function themedAvatar(settings: ThemeSettings, variant = 0): string {
+  const from = safePaint(settings.colors?.headerFrom, "#003366");
+  const to = safePaint(settings.colors?.headerTo, "#4a7fb5");
+  const ink = safePaint(settings.colors?.heading, "#001a33");
+  const accent = safePaint(settings.colors?.link, "#003399");
+  const flip = variant % 2 === 1;
+  const glyph = AVATAR_GLYPHS[variant % AVATAR_GLYPHS.length];
+  const gradientId = `ms-avatar-bg-${variant}`;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">` +
+    `<defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="${flip ? to : from}"/>` +
+    `<stop offset="1" stop-color="${flip ? from : to}"/>` +
+    `</linearGradient></defs>` +
+    `<rect width="120" height="120" fill="url(#${gradientId})"/>` +
+    `<circle cx="60" cy="47" r="20" fill="${ink}" opacity="0.85"/>` +
+    `<path d="M22 108c4-26 72-26 76 0z" fill="${ink}" opacity="0.85"/>` +
+    `<circle cx="60" cy="60" r="54" fill="none" stroke="${accent}" stroke-width="5"/>` +
+    (glyph
+      ? `<text x="96" y="30" font-size="22" text-anchor="middle" fill="${accent}">${glyph}</text>`
+      : "") +
+    `</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 function avatarTile(name: string, url: string, size: number) {
@@ -148,10 +198,12 @@ function sectionHtml(
         `<div class="ms-top8">${data.friends
           .slice(0, 8)
           .map(
-            (friend) =>
-              `<div class="ms-top8-item">${avatarTile(friend.name, friend.avatarUrl, 0)}<div>${escapeHtml(
-                friend.name.split(" ")[0],
-              )}</div></div>`,
+            (friend, index) =>
+              `<div class="ms-top8-item">${avatarTile(
+                friend.name,
+                friend.avatarUrl || themedAvatar(settings, index + 1),
+                0,
+              )}<div>${escapeHtml(friend.name.split(" ")[0])}</div></div>`,
           )
           .join("")}</div>`,
         "top8",
@@ -180,10 +232,10 @@ function sectionHtml(
         `<span class="${heading}">Friends (8)</span>`,
         `<div>${data.friends
           .map(
-            (friend) =>
+            (friend, index) =>
               `<div style="display:flex;gap:6px;align-items:center;margin-bottom:3px">${avatarTile(
                 friend.name,
-                friend.avatarUrl,
+                friend.avatarUrl || themedAvatar(settings, (index % 5) + 1),
                 36,
               )}<span>${escapeHtml(friend.name)}</span></div>`,
           )
@@ -252,19 +304,17 @@ export function sampleProfileBody(
         .join("")}</div>`
     : "";
 
+  // a real player, not a picture of one: the sample track streams on press
   const player =
     s.musicPlayer.skin === "hidden"
       ? ""
       : `<div class="ms-player" data-ms-part="musicPlayer">
-          <div class="ms-player-row">
-            <button class="ms-player-btn" type="button">▶</button>
-            <b>${escapeHtml(s.musicPlayer.label || "My profile song")}</b>
-            <span style="margin-left:auto;font-size:10px">2:41 / 3:34</span>
-          </div>
-          <div class="ms-player-row">
-            <span style="font-size:10px">vol</span>
-            <div class="ms-progress"><div class="ms-progress-fill" style="width:62%"></div></div>
-          </div>
+          <div class="ms-player-title"><b>${escapeHtml(s.musicPlayer.label || "My profile song")}</b></div>
+          ${
+            data.songUrl
+              ? `<audio class="ms-player-audio" controls preload="none" src="${escapeHtml(data.songUrl)}"></audio>`
+              : `<div class="ms-player-row"><button class="ms-player-btn" type="button">▶</button><span style="font-size:10px">no file attached</span></div>`
+          }
           <div style="font-size:10px">${escapeHtml(data.songTitle)} — ${escapeHtml(data.songArtist)}</div>
         </div>`;
 
@@ -272,18 +322,11 @@ export function sampleProfileBody(
       <div class="ms-banner-title">${escapeHtml(s.banner.title || data.displayName)}</div>
     </div>`;
 
+  // the sample profile gets a pfp painted in the theme's own colours, so a
+  // preview is never a blank box
+  const avatar = data.avatarUrl || themedAvatar(s, 0);
   const picture = `<div class="ms-pic" data-ms-part="profilePic">
-      ${
-        data.avatarUrl
-          ? `<img src="${escapeHtml(data.avatarUrl)}" alt="${escapeHtml(data.displayName)}" />`
-          : `<div class="ms-pic-fallback" style="width:100%;aspect-ratio:1/1;font-size:44px">${escapeHtml(
-              data.displayName
-                .split(/\s+/)
-                .map((part) => part[0] ?? "")
-                .join("")
-                .slice(0, 2),
-            )}</div>`
-      }
+      <img src="${escapeHtml(avatar)}" alt="${escapeHtml(data.displayName)}" />
     </div>`;
 
   const contact = s.layout.showContactBox
@@ -342,6 +385,7 @@ const BASE_FRAME_CSS = `
   img { max-width: 100%; }
   .ms-column { min-width: 0; }
   .ms-box-header { display: flex; }
+  .ms-player-audio { display: block; width: 100%; margin: 4px 0 2px; }
 `;
 
 export function sampleProfileHtml(

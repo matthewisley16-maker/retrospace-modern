@@ -13,6 +13,7 @@ export function ThemeFrame({
   height = 260,
   frameHeight = 700,
   className,
+  interactive = false,
 }: {
   settings: ThemeSettings;
   css: string;
@@ -20,6 +21,11 @@ export function ThemeFrame({
   height?: number;
   frameHeight?: number;
   className?: string;
+  /**
+   * Lets the preview be used directly — pressing play on the sample song.
+   * Off by default so a preview wrapped in a link still opens that link.
+   */
+  interactive?: boolean;
 }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
@@ -62,7 +68,7 @@ export function ThemeFrame({
           border: "none",
           transform: `scale(${scale})`,
           transformOrigin: "top left",
-          pointerEvents: "none",
+          pointerEvents: interactive ? "auto" : "none",
         }}
       />
     </div>

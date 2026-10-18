@@ -38,6 +38,7 @@ import {
   type TextTarget,
 } from "@/lib/editableText";
 import { moveSection } from "@/lib/sectionOrder";
+import type { Track } from "@/components/MusicPlayer";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
 import { audioFileProblem, imageFileProblem, uploadToStorage } from "@/lib/upload";
@@ -477,6 +478,20 @@ export default function Editor() {
     handle: row.profile.handle,
     avatarUrl: row.profile.avatarUrl,
   }));
+
+  // the preview shows the member's own uploaded song, exactly like the profile
+  const songTracks: Track[] = profile?.profileSong?.url
+    ? [
+        {
+          title: profile.profileSong.title,
+          artist: profile.profileSong.artist,
+          album: profile.profileSong.album,
+          year: profile.profileSong.year,
+          url: profile.profileSong.url,
+          artworkUrl: profile.profileSong.artworkUrl,
+        },
+      ]
+    : [];
 
   function apply(updater: (settings: ThemeSettings) => ThemeSettings) {
     const next = normalizeSettings(updater(draft));
@@ -1174,7 +1189,7 @@ export default function Editor() {
           profile={sample}
           settings={draft}
           css={css}
-          tracks={[]}
+          tracks={songTracks}
           top8={top8}
           friendsCount={friends?.total ?? 0}
           onSelectPart={selectPart}
