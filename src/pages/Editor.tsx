@@ -54,6 +54,50 @@ type ChatEntry = {
   steps?: string[];
 };
 
+/** Where an uploaded picture should land in the layout. */
+type PictureTarget = "background" | "banner" | "deco" | "avatar";
+
+/**
+ * A plain button that opens the file picker.
+ *
+ * Uploading is part of the visual editor: no URL, CSS or HTML required — pick
+ * a file from the device and it is applied to the layout straight away.
+ */
+function UploadButton({
+  label,
+  busy,
+  onPick,
+}: {
+  label: string;
+  busy: boolean;
+  onPick: (file: File) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }}>
+      <button
+        type="button"
+        className="retro-btn retro-btn-small"
+        disabled={busy}
+        onClick={() => input.current?.click()}
+      >
+        {busy ? "uploading…" : label}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) onPick(file);
+          event.target.value = "";
+        }}
+      />
+    </span>
+  );
+}
+
 const PART_INFO: Record<string, { label: string; help: string; panel: Panel }> = {
   background: {
     label: "Background",
@@ -216,6 +260,7 @@ export default function Editor() {
   const updateTheme = useMutation(api.themes.update);
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
   const uploadImage = useMutation(api.profiles.uploadImage);
+  const setAvatarFromStorage = useMutation(api.profiles.setAvatarFromStorage);
 
   const generateTheme = useAction(api.ai.generateTheme);
   const assistant = useAction(api.ai.assistant);
@@ -267,7 +312,6 @@ export default function Editor() {
   const [themeCategory, setThemeCategory] = useState<string>("emo");
   const [themeTags, setThemeTags] = useState("");
 
-  const uploading = useRef<HTMLInputElement>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
 
   useEffect(() => {
@@ -553,13 +597,13 @@ export default function Editor() {
     }, "Draft saved privately. Publish it when you're happy with it.");
   }
 
-  function applyImage(url: string) {
-    if (imageTarget === "background") {
+  function applyImage(url: string, target: PictureTarget = imageTarget) {
+    if (target === "background") {
       apply((settings) => ({
         ...settings,
         background: { ...settings.background, imageUrl: url, repeat: "repeat", size: "auto" },
       }));
-    } else if (imageTarget === "banner") {
+    } else if (target === "banner") {
       apply((settings) => ({ ...settings, banner: { ...settings.banner, imageUrl: url } }));
     } else {
       const decoration: Decoration = {
@@ -581,22 +625,11 @@ export default function Editor() {
     setOk("Image added to your layout.");
   }
 
-  async function validateAndUse() {
-    setError(null);
-    try {
-      const result = await checkUrl({ url: urlInput });
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      applyImage(result.url);
-      setUrlInput("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "That link did not work.");
-    }
-  }
-
-  async function uploadBackground(file: File) {
+  /**
+   * Uploads the chosen file to Convex storage and drops it straight into the
+   * layout — background, banner, decoration or the profile picture itself.
+   */
+  async function uploadPicture(file: File, target: PictureTarget) {
     setUploadBusy(true);
     setError(null);
     try {
@@ -609,13 +642,33 @@ export default function Editor() {
       if (!response.ok) throw new Error("The upload failed.");
       const payload = (await response.json()) as { storageId?: string };
       if (!payload.storageId) throw new Error("The upload returned no file id.");
-      const url = await uploadImage({ storageId: payload.storageId as never });
-      applyImage(url);
-      if (uploading.current) uploading.current.value = "";
+      const storageId = payload.storageId as never;
+      if (target === "avatar") {
+        await setAvatarFromStorage({ storageId });
+        setOk("New profile picture saved to your profile.");
+        return;
+      }
+      const url = await uploadImage({ storageId });
+      applyImage(url, target);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
       setUploadBusy(false);
+    }
+  }
+
+  async function validateAndUse() {
+    setError(null);
+    try {
+      const result = await checkUrl({ url: urlInput });
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      applyImage(result.url);
+      setUrlInput("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That link did not work.");
     }
   }
 
@@ -771,7 +824,10 @@ export default function Editor() {
             <ol style={{ paddingLeft: 18, margin: "0 0 8px" }}>
               <li>Pick a starting look in <b>Presets</b>.</li>
               <li>Change the background, colours and fonts.</li>
-              <li>Add a banner, decorations and a music player skin.</li>
+              <li>
+                Add a banner, decorations and a music player skin — or upload
+                your own pictures straight from this device.
+              </li>
               <li>Press <b>save to profile</b>, then <b>publish</b> if you want to share it.</li>
             </ol>
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -873,27 +929,28 @@ export default function Editor() {
                   style={{ width: 230 }}
                   placeholder="https://…/glitter-tile.gif"
                 />
-                <Btn small onClick={() => setPanel("images")}>
+                <Btn
+                  small
+                  onClick={() => {
+                    setImageTarget("background");
+                    setPanel("images");
+                  }}
+                >
                   find one
                 </Btn>
               </div>
             </Field>
             <div className="retro-subbox" style={{ marginBottom: 6 }}>
               <b>Upload your own</b>
-              <div className="retro-meta">
-                A picture you own, or one you have permission to use.
+              <div className="retro-meta" style={{ marginBottom: 3 }}>
+                A picture you own, or one you have permission to use. No URL
+                needed — pick the file and it becomes your background.
               </div>
-              <input
-                ref={uploading}
-                type="file"
-                accept="image/*"
-                disabled={uploadBusy}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void uploadBackground(file);
-                }}
+              <UploadButton
+                label="Upload a picture"
+                busy={uploadBusy}
+                onPick={(file) => void uploadPicture(file, "background")}
               />
-              {uploadBusy ? <div className="retro-meta">Uploading…</div> : null}
             </div>
             <Field label="How it repeats">
               <Select
@@ -1222,11 +1279,29 @@ export default function Editor() {
                   style={{ width: 230 }}
                   placeholder="https://…"
                 />
-                <Btn small onClick={() => setPanel("images")}>
+                <Btn
+                  small
+                  onClick={() => {
+                    setImageTarget("banner");
+                    setPanel("images");
+                  }}
+                >
                   find one
                 </Btn>
               </div>
             </Field>
+            <div className="retro-subbox" style={{ marginBottom: 6 }}>
+              <b>Upload your own banner</b>
+              <div className="retro-meta" style={{ marginBottom: 3 }}>
+                A wide picture works best. It is stretched across the top of your
+                page.
+              </div>
+              <UploadButton
+                label="Upload a banner"
+                busy={uploadBusy}
+                onPick={(file) => void uploadPicture(file, "banner")}
+              />
+            </div>
             <Field label="Words on the banner" hint="leave empty to show your name">
               <TextInput
                 value={draft.banner.title}
@@ -1330,6 +1405,18 @@ export default function Editor() {
               />{" "}
               round picture
             </label>
+            <div className="retro-subbox" style={{ marginBottom: 6 }}>
+              <b>Upload a new profile picture</b>
+              <div className="retro-meta" style={{ marginBottom: 3 }}>
+                Straight from your device to your profile — no URL needed. It is
+                saved as soon as the upload finishes.
+              </div>
+              <UploadButton
+                label="Upload my picture"
+                busy={uploadBusy}
+                onPick={(file) => void uploadPicture(file, "avatar")}
+              />
+            </div>
             <BtnLink to="/settings" small>
               Change my actual picture
             </BtnLink>
@@ -1565,6 +1652,11 @@ export default function Editor() {
               >
                 + picture
               </Btn>
+              <UploadButton
+                label="+ upload a picture"
+                busy={uploadBusy}
+                onPick={(file) => void uploadPicture(file, "deco")}
+              />
             </div>
             {draft.decorations.length === 0 ? (
               <Empty>No decorations yet. Add an emoji or a picture.</Empty>
@@ -1877,16 +1969,13 @@ export default function Editor() {
             <div className="retro-subbox">
               <b>Upload a picture</b>
               <div className="retro-meta" style={{ marginBottom: 3 }}>
-                It will be used as the {imageTarget === "deco" ? "decoration" : imageTarget}.
+                Pick a file from your device — no URL, CSS or HTML. It will be
+                used as the {imageTarget === "deco" ? "decoration" : imageTarget}.
               </div>
-              <input
-                type="file"
-                accept="image/*"
-                disabled={uploadBusy}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void uploadBackground(file);
-                }}
+              <UploadButton
+                label="Choose a file"
+                busy={uploadBusy}
+                onPick={(file) => void uploadPicture(file, imageTarget)}
               />
             </div>
             {pickedImages.length > 0 ? (
