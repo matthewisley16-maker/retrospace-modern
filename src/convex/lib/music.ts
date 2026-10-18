@@ -18,6 +18,13 @@ export function cleanHttpsUrl(value: unknown, max = 500): string {
   return HTTPS_URL.test(trimmed) ? trimmed : "";
 }
 
+/** A release year, kept only when it is a believable four-digit year. */
+export function cleanYear(value: unknown): number | undefined {
+  const year = Math.round(Number(value));
+  if (!Number.isFinite(year) || year < 1000 || year > 2100) return undefined;
+  return year;
+}
+
 /** A cover picture: https, and not a vector/icon a browser cannot show inline. */
 export function cleanArtworkUrl(value: unknown): string | undefined {
   const url = cleanHttpsUrl(value, 500);
@@ -76,6 +83,8 @@ export async function resolveTrack(ctx: StorageCtx, track: PlaylistTrack) {
     id: trackKey(track),
     title: track.title,
     artist: track.artist,
+    album: track.album,
+    year: track.year,
     url: fresh || track.url || "",
     storageId: track.storageId,
     artworkUrl: cleanArtworkUrl(track.artworkUrl),
@@ -118,6 +127,8 @@ export async function resolveProfileSong(
     trackId: undefined,
     title: song.title,
     artist: song.artist,
+    album: song.album,
+    year: song.year,
     url,
     storageId: song.storageId,
     artworkUrl: cleanArtworkUrl(song.artworkUrl),

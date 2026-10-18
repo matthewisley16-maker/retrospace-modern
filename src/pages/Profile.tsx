@@ -141,6 +141,8 @@ export default function Profile() {
         {
           title: profile.profileSong.title,
           artist: profile.profileSong.artist,
+          album: profile.profileSong.album,
+          year: profile.profileSong.year,
           url: profile.profileSong.url,
           artworkUrl: profile.profileSong.artworkUrl,
         },

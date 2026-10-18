@@ -68,7 +68,7 @@ export function audioFileProblem(file: File): string | null {
  */
 export function uploadToStorage(
   uploadUrl: string,
-  file: File,
+  file: Blob,
   onProgress?: (percent: number) => void,
 ): Promise<string> {
   return new Promise((resolve, reject) => {

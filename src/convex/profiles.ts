@@ -525,6 +525,9 @@ export const addPlaylistTrack = mutation({
   args: {
     title: v.string(),
     artist: v.string(),
+    // filled in from the uploaded file's tags when the file carries them
+    album: v.optional(v.string()),
+    year: v.optional(v.number()),
     url: v.optional(v.string()),
     storageId: v.optional(v.id("_storage")),
     artworkUrl: v.optional(v.string()),

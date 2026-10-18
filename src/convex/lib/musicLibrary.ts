@@ -4,6 +4,7 @@ import { cleanLine } from "./util";
 import {
   cleanArtworkUrl,
   cleanHttpsUrl,
+  cleanYear,
   findTrack,
   resolveTrack,
   selectionReferences,
@@ -24,6 +25,8 @@ export async function addLibraryTrack(
   args: {
     title: string;
     artist: string;
+    album?: string;
+    year?: number;
     url?: string;
     storageId?: Id<"_storage">;
     artworkUrl?: string;
@@ -51,10 +54,13 @@ export async function addLibraryTrack(
     throw new Error("That song is already in your library.");
   }
 
+  const album = cleanLine(args.album, 80);
   playlist.push({
     id,
     title,
     artist: artist || "unknown artist",
+    album: album || undefined,
+    year: cleanYear(args.year),
     // uploaded files are re-signed on read; keep the id, not a temp URL
     url: args.storageId ? undefined : url,
     storageId: args.storageId,
@@ -114,6 +120,8 @@ export async function selectProfileSong(
       trackId: resolved.id,
       title: resolved.title,
       artist: resolved.artist,
+      album: resolved.album,
+      year: resolved.year,
       // never persist a temporary storage URL; reads re-sign it
       url: resolved.storageId ? undefined : resolved.url,
       storageId: resolved.storageId,

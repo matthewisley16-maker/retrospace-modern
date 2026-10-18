@@ -50,6 +50,9 @@ export const profileSongValidator = v.object({
   trackId: v.optional(v.string()),
   title: v.string(),
   artist: v.string(),
+  // read from the file's own tags when it has them
+  album: v.optional(v.string()),
+  year: v.optional(v.number()),
   url: v.optional(v.string()),
   storageId: v.optional(v.id("_storage")),
   artworkUrl: v.optional(v.string()),
@@ -134,6 +137,9 @@ const schema = defineSchema(
             id: v.optional(v.string()),
             title: v.string(),
             artist: v.string(),
+            // album and year come from the uploaded file's tags when present
+            album: v.optional(v.string()),
+            year: v.optional(v.number()),
             url: v.optional(v.string()),
             storageId: v.optional(v.id("_storage")),
             // optional cover artwork for the profile player

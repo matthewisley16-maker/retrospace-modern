@@ -4,6 +4,9 @@ import { MUSIC_SKINS } from "@/convex/lib/themeCore";
 export type Track = {
   title: string;
   artist: string;
+  /** read from the file's tags when the upload carried them */
+  album?: string;
+  year?: number;
   url?: string;
   artworkUrl?: string;
 };
@@ -156,7 +159,11 @@ export function MusicPlayer({
             {track ? `${track.title} — ${track.artist}` : label || "My profile song"}
           </div>
           <div className="ms-player-sub">
-            {track ? label || "My profile song" : "No song attached yet"}
+            {track
+              ? [label || "My profile song", track.album, track.year ? String(track.year) : ""]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "No song attached yet"}
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}>
@@ -171,6 +178,22 @@ export function MusicPlayer({
             </button>
             <span style={{ fontSize: 10, minWidth: 60 }}>
               {formatTime(progress)} / {formatTime(duration)}
+            </span>
+            {/* the little dancing bars: alive while the song plays */}
+            <span
+              className={`ms-viz ${playing ? "is-playing" : ""}`}
+              aria-hidden="true"
+              style={{ color: colors.fg }}
+            >
+              {[0, 1, 2, 3, 4, 5].map((bar) => (
+                <span
+                  key={bar}
+                  style={{
+                    animationDelay: `${bar * 110}ms`,
+                    animationDuration: `${620 + (bar % 3) * 170}ms`,
+                  }}
+                />
+              ))}
             </span>
           </div>
 

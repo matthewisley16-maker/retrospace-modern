@@ -1,4 +1,5 @@
 import { api } from "@/convex/_generated/api";
+import { describeTags, readAudioTags } from "@/lib/audioTags";
 import {
   Box,
   Btn,
@@ -12,6 +13,7 @@ import {
 import { MusicPlayer, type Track } from "@/components/MusicPlayer";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
+import { uploadToStorage } from "@/lib/upload";
 import { useMutation, useQuery } from "convex/react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
@@ -26,10 +28,13 @@ export default function Music() {
   const setProfileSongHidden = useMutation(api.profiles.setProfileSongHidden);
   const setMusicAutoplay = useMutation(api.profiles.setMusicAutoplay);
   const generateUploadUrl = useMutation(api.profiles.generateUploadUrl);
+  const uploadImage = useMutation(api.profiles.uploadImage);
   const { busy, error, ok, run, setError, setOk } = useSubmit();
 
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
+  const [album, setAlbum] = useState("");
+  const [year, setYear] = useState("");
   const [url, setUrl] = useState("");
   const [artworkUrl, setArtworkUrl] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -45,9 +50,28 @@ export default function Music() {
   const tracks: Track[] = library.map((track) => ({
     title: track.title,
     artist: track.artist,
+    album: track.album,
+    year: track.year,
     url: track.url,
     artworkUrl: track.artworkUrl,
   }));
+
+  /** The year box is free text, so only a real year is sent to the server. */
+  function typedYear(value: string): number | undefined {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed >= 1000 && parsed <= 2100
+      ? parsed
+      : undefined;
+  }
+
+  function resetForm() {
+    setTitle("");
+    setArtist("");
+    setAlbum("");
+    setYear("");
+    setUrl("");
+    setArtworkUrl("");
+  }
 
   async function uploadFile(file: File) {
     setUploading(true);
@@ -62,15 +86,33 @@ export default function Music() {
       if (!response.ok) throw new Error("The upload failed. Try a smaller file.");
       const payload = (await response.json()) as { storageId?: string };
       if (!payload.storageId) throw new Error("The upload did not return a file id.");
+
+      // read the song's own tags first: they are usually better than the file
+      // name, and anything the member typed themselves still wins
+      const tags = await readAudioTags(file);
+      let cover = artworkUrl;
+      if (tags.cover && tags.cover.size > 0) {
+        try {
+          const coverUploadUrl = await generateUploadUrl({});
+          const coverId = (await uploadToStorage(coverUploadUrl, tags.cover)) as never;
+          cover = await uploadImage({ storageId: coverId });
+        } catch {
+          // a cover we cannot store must not lose the song itself
+          cover = artworkUrl;
+        }
+      }
+
       await addTrack({
-        title: title || file.name.replace(/\.[a-z0-9]+$/i, ""),
-        artist: artist || "myself",
+        title: tags.title || title || file.name.replace(/\.[a-z0-9]+$/i, ""),
+        artist: tags.artist || artist || "myself",
+        album: tags.album || album || undefined,
+        year: tags.year ?? typedYear(year),
         storageId: payload.storageId as never,
-        artworkUrl: artworkUrl || undefined,
+        artworkUrl: cover || undefined,
       });
-      setTitle("");
-      setArtist("");
-      setArtworkUrl("");
+      const summary = describeTags(tags);
+      if (summary) setOk(`Read from the file: ${summary} — added to your library.`);
+      resetForm();
       if (fileInput.current) fileInput.current.value = "";
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");
@@ -274,7 +316,16 @@ export default function Music() {
                             <span className="retro-meta"> (no file)</span>
                           ) : null}
                         </td>
-                        <td>{track.artist}</td>
+                        <td>
+                          {track.artist}
+                          {track.album || track.year ? (
+                            <div className="retro-meta">
+                              {[track.album, track.year ? `(${track.year})` : ""]
+                                .filter(Boolean)
+                                .join(" ")}
+                            </div>
+                          ) : null}
+                        </td>
                         <td>
                           {isSelected ? (
                             <span className="retro-badge-soft">
@@ -347,6 +398,25 @@ export default function Music() {
                 style={{ width: 280, maxWidth: "100%" }}
               />
             </Field>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <Field label="Album" hint="optional">
+                <TextInput
+                  value={album}
+                  onChange={(event) => setAlbum(event.target.value)}
+                  maxLength={80}
+                  style={{ width: 180 }}
+                />
+              </Field>
+              <Field label="Year" hint="optional">
+                <TextInput
+                  value={year}
+                  onChange={(event) => setYear(event.target.value)}
+                  inputMode="numeric"
+                  maxLength={4}
+                  style={{ width: 70 }}
+                />
+              </Field>
+            </div>
             <Field
               label="Cover artwork"
               hint="optional https image link, shown in the profile player"
@@ -378,13 +448,12 @@ export default function Music() {
                       await addTrack({
                         title,
                         artist,
+                        album: album || undefined,
+                        year: typedYear(year),
                         url,
                         artworkUrl: artworkUrl || undefined,
                       });
-                      setTitle("");
-                      setArtist("");
-                      setUrl("");
-                      setArtworkUrl("");
+                      resetForm();
                     }, "Song added to your library.")
                   }
                 >
@@ -397,7 +466,9 @@ export default function Music() {
               <b>Or upload a file</b>
               <div className="retro-meta" style={{ marginBottom: 4 }}>
                 Files go to private storage on this site and stream through your
-                player. Max one file at a time; keep it under a few MB.
+                player. Max one file at a time; keep it under a few MB. The
+                song's own tags are read as it uploads — name, artist, album,
+                year and cover art fill themselves in.
               </div>
               <input
                 ref={fileInput}
