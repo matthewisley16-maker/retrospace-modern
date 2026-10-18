@@ -16,6 +16,7 @@ import {
   safeImageUrl,
   safeLinkUrl,
   sanitizeScopedCss,
+  withMemberBoxSizes,
   type ThemeCategory,
   type ThemeSettings,
 } from "./lib/themeCore";
@@ -524,7 +525,12 @@ export const useTheme = mutation({
     const me = await requireProfile(ctx);
     const theme = await ctx.db.get(themeId);
     if (!theme) throw new Error("That layout no longer exists.");
-    const settings = normalizeSettings(theme.settings);
+    // a stored size no longer fitting the new theme is clamped rather than
+    // silently discarded
+    const settings = withMemberBoxSizes(
+      normalizeSettings(theme.settings),
+      me.themeSettings,
+    );
     const css = buildThemeCss(settings, settings.advancedCss);
     await ctx.db.patch(me._id, {
       themeId,

@@ -1,9 +1,14 @@
 import {
   SECTION_KEYS,
+  isResizableBoxKey,
   sanitizeCustomHtml,
+  type BoxSize,
+  type ResizableBoxKey,
   type SectionKey,
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
+import { boxSizeStyle } from "@/lib/boxResize";
+import { ResizeHandles } from "@/components/ResizeHandles";
 import { initialsOf, sceneLabel, timeAgo } from "@/lib/format";
 import { pixelDecorFor } from "@/lib/pixelDecor";
 import {
@@ -109,6 +114,7 @@ export function ProfileBoard({
   onEditText,
   editingText,
   onReorderSection,
+  onResizeBox,
 }: {
   profile: BoardProfile;
   settings: ThemeSettings;
@@ -128,6 +134,16 @@ export function ProfileBoard({
   editingText?: TextTarget | null;
   /** editor only: drag one section box onto another to reorder the layout */
   onReorderSection?: (from: SectionKey, to: SectionKey, place: "before" | "after") => void;
+  /**
+   * editor only: drag a box's edge or corner to resize it. Without this the
+   * board draws no handles at all, so a published profile can never be resized
+   * by a visitor.
+   */
+  onResizeBox?: (
+    key: ResizableBoxKey,
+    size: BoxSize,
+    phase: "start" | "move" | "end" | "cancel",
+  ) => void;
 }) {
   const [dragging, setDragging] = useState<{
     from: SectionKey;
@@ -137,6 +153,9 @@ export function ProfileBoard({
   // the themed in-page tab strip: every theme restyles it, and choosing a tab
   // scrolls to that section without navigating away from the profile
   const [activeTab, setActiveTab] = useState<SectionKey>("aboutMe");
+  // which box is mid-resize: the others must not start an HTML5 drag, and the
+  // one being resized wears an outline so it is obvious what is moving
+  const [resizingKey, setResizingKey] = useState<string | null>(null);
   const selectable = Boolean(onSelectPart);
 
   function jumpTo(key: SectionKey) {
@@ -377,11 +396,52 @@ export function ProfileBoard({
     }
   }
 
+  /**
+   * The handles for one box, or nothing on a published profile. The size is the
+   * member's saved one, so dragging starts from what they see rather than from
+   * the theme's default.
+   */
+  function handlesFor(key: ResizableBoxKey, label: string) {
+    if (!onResizeBox) return null;
+    return (
+      <ResizeHandles
+        boxKey={key}
+        boxLabel={label}
+        onResize={(size, phase) => onResizeBox(key, size, phase)}
+        onSelect={() => onSelectPart?.(key)}
+        onActiveChange={(active) => setResizingKey(active ? key : null)}
+      />
+    );
+  }
+
   function renderBox(key: SectionKey) {
-    if (slots?.[key]) return slots[key];
+    const size = settings.layout.sizes?.[key];
+    const resizable = Boolean(onResizeBox) && isResizableBoxKey(key);
+    // a slot (the real comments list, the testimonial form) brings its own box;
+    // size the wrapper so the published page honours the member's dimensions
+    if (slots?.[key]) {
+      return (
+        <div
+          key={key}
+          id={`ms-${key}`}
+          className={[
+            "ms-slot-box",
+            resizable ? "ms-box-resizable" : "",
+            size ? "ms-box-sized" : "",
+            resizingKey === key ? "ms-box-resizing" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          style={boxSizeStyle(size)}
+        >
+          {slots[key]}
+          {handlesFor(key, SECTION_TITLES[key])}
+        </div>
+      );
+    }
     const content = defaultSection(key);
     if (!content) return null;
-    const draggable = Boolean(onReorderSection);
+    const draggable = Boolean(onReorderSection) && resizingKey === null;
     const dropPlace = dragging?.over === key ? dragging.place : null;
     return (
       <div
@@ -390,16 +450,26 @@ export function ProfileBoard({
         className={[
           "ms-box",
           draggable ? "ms-box-draggable" : "",
+          resizable ? "ms-box-resizable" : "",
+          size ? "ms-box-sized" : "",
+          resizingKey === key ? "ms-box-resizing" : "",
           dragging?.from === key ? "ms-box-dragging" : "",
           dropPlace ? `ms-box-drop-${dropPlace}` : "",
         ]
           .filter(Boolean)
           .join(" ")}
+        style={boxSizeStyle(size)}
         draggable={draggable || undefined}
         onDragStart={
           draggable
             ? (event: React.DragEvent<HTMLDivElement>) => {
                 event.stopPropagation();
+                // a drag that starts on a resize handle belongs to the resize
+                const target = event.target as HTMLElement | null;
+                if (target?.closest?.(".ms-resize-layer")) {
+                  event.preventDefault();
+                  return;
+                }
                 event.dataTransfer.effectAllowed = "move";
                 event.dataTransfer.setData("text/plain", key);
                 setDragging({ from: key, over: null, place: "before" });
@@ -457,6 +527,7 @@ export function ProfileBoard({
         <div className={`ms-box-body ${cls(key) ?? ""}`} {...part(key)}>
           {content}
         </div>
+        {handlesFor(key, SECTION_TITLES[key])}
       </div>
     );
   }
@@ -488,13 +559,21 @@ export function ProfileBoard({
     </div>
   );
 
+  const playerSize = settings.layout.sizes?.musicPlayer;
   const player =
     tracks.length === 0 || settings.musicPlayer.skin === "hidden" || hidePlayer
       ? null
       : (
           <div
             id="ms-player-area"
-            className={`ms-player-wrap ${cls("musicPlayer") ?? ""}`.trim()}
+            className={`ms-player-wrap ${
+              onResizeBox ? "ms-box-resizable" : ""
+            } ${playerSize ? "ms-box-sized" : ""} ${
+              resizingKey === "musicPlayer" ? "ms-box-resizing" : ""
+            } ${cls("musicPlayer") ?? ""}`
+              .replace(/\s+/g, " ")
+              .trim()}
+            style={boxSizeStyle(playerSize)}
             {...part("musicPlayer")}
           >
             <MusicPlayer
@@ -504,11 +583,20 @@ export function ProfileBoard({
               autoPlay={autoPlayMusic}
               controls={settings.musicPlayer.controls}
             />
+            {handlesFor("musicPlayer", "Music player")}
           </div>
         );
 
+  const contactSize = settings.layout.sizes?.contactBox;
   const contact = settings.layout.showContactBox ? (
-    <div className="ms-box" key="contact" id="ms-contact">
+    <div
+      className={`ms-box${onResizeBox ? " ms-box-resizable" : ""}${
+        contactSize ? " ms-box-sized" : ""
+      }${resizingKey === "contactBox" ? " ms-box-resizing" : ""}`}
+      style={boxSizeStyle(contactSize)}
+      key="contact"
+      id="ms-contact"
+    >
       <div className={`ms-box-header ${cls("header") ?? ""}`} {...part("header")}>
         <span className="ms-heading">Contacting {profile.displayName.split(" ")[0]}</span>
       </div>
@@ -544,6 +632,7 @@ export function ProfileBoard({
         </table>
         {slots?.contactBox}
       </div>
+      {handlesFor("contactBox", "Contact box")}
     </div>
   ) : null;
 
@@ -728,7 +817,13 @@ export function ProfileBoard({
 
             {/* member-written HTML, scrubbed before it ever reaches the DOM */}
             {customHtml ? (
-              <div className="ms-box">
+              <div
+                id="ms-customHtml"
+                className={`ms-box${onResizeBox ? " ms-box-resizable" : ""}${
+                  settings.layout.sizes?.customHtml ? " ms-box-sized" : ""
+                }${resizingKey === "customHtml" ? " ms-box-resizing" : ""}`}
+                style={boxSizeStyle(settings.layout.sizes?.customHtml)}
+              >
                 <div className="ms-box-header">My own HTML</div>
                 {/* a div, not a span: member HTML is allowed to contain blocks */}
                 {textSpan(
@@ -737,6 +832,7 @@ export function ProfileBoard({
                   "ms-box-body ms-custom-html",
                   "div",
                 )}
+                {handlesFor("customHtml", "My own HTML")}
               </div>
             ) : null}
           </div>

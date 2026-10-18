@@ -24,10 +24,14 @@ import {
   applyPresetSettings,
   buildThemeCss,
   defaultSettings,
+  isResizableBoxKey,
   mergeSettings,
   normalizeSettings,
   settingsFromDescription,
+  withMemberBoxSizes,
+  type BoxSize,
   type Decoration,
+  type ResizableBoxKey,
   type SectionKey,
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
@@ -371,7 +375,11 @@ export default function Editor() {
     if (themeParam && themeDoc === undefined) return;
     let base = normalizeSettings(profile?.settings ?? defaultSettings());
     if (themeParam && themeDoc) {
-      base = normalizeSettings(themeDoc.theme.settings);
+      // opening a layout to try it keeps the sizes this member already dragged
+      base = withMemberBoxSizes(
+        normalizeSettings(themeDoc.theme.settings),
+        profile?.settings,
+      );
       setThemeName(
         profile?.themeId === themeParam ? themeDoc.theme.name : `${themeDoc.theme.name} (my copy)`,
       );
@@ -524,6 +532,64 @@ export default function Editor() {
     if ((SECTION_KEYS as readonly string[]).includes(part)) {
       setPanel("layout");
     }
+  }
+
+  /* --------------------------- drag-to-resize --------------------------- */
+
+  // The layout as it was when the current resize gesture began. Every pointer
+  // move updates the preview, but undo should step back over the whole drag,
+  // not over one pixel of it.
+  const resizeBase = useRef<ThemeSettings | null>(null);
+
+  function resizeBox(
+    key: ResizableBoxKey,
+    size: BoxSize,
+    phase: "start" | "move" | "end" | "cancel",
+  ) {
+    if (phase === "start") {
+      resizeBase.current = draft;
+      return;
+    }
+    if (phase === "cancel") {
+      const before = resizeBase.current;
+      resizeBase.current = null;
+      if (before) setDraft(before);
+      return;
+    }
+    const withSize = (current: ThemeSettings) =>
+      normalizeSettings({
+        ...current,
+        layout: {
+          ...current.layout,
+          sizes: { ...current.layout.sizes, [key]: size },
+        },
+      });
+    if (phase === "end") {
+      const before = resizeBase.current;
+      resizeBase.current = null;
+      const after = withSize(draft);
+      setDraft((current) => withSize(current));
+      // a click on a handle that never moved is not an edit
+      if (
+        before &&
+        JSON.stringify(before.layout.sizes[key] ?? null) !==
+          JSON.stringify(after.layout.sizes[key] ?? null)
+      ) {
+        setHistory((current) => [...current.slice(-40), before]);
+        setFuture([]);
+      }
+      return;
+    }
+    setDraft(withSize);
+  }
+
+  /** Puts one box back to the proportions its theme gave it. */
+  function resetBoxSize(key: ResizableBoxKey) {
+    apply((settings) => {
+      const sizes = { ...settings.layout.sizes };
+      delete sizes[key];
+      return { ...settings, layout: { ...settings.layout, sizes } };
+    });
   }
 
   /**
@@ -703,7 +769,12 @@ export default function Editor() {
       prompt.trim() || themeName || "my profile",
       draft,
     ).settings;
-    let next = described;
+    // a new set of colours must not throw away the sizes the member dragged:
+    // the boxes keep their proportions, the new theme dresses them
+    let next = normalizeSettings({
+      ...described,
+      layout: { ...described.layout, sizes: draft.layout.sizes },
+    });
     const images = pickedImages;
     if (images[0]) {
       next = mergeSettings(next, {
@@ -1043,6 +1114,11 @@ export default function Editor() {
   if (!ready) return <Loading what="your layout" />;
 
   const selectedInfo = selected ? PART_INFO[selected] : null;
+  const selectedResizable =
+    selected && isResizableBoxKey(selected) ? selected : null;
+  const selectedSize = selectedResizable
+    ? draft.layout.sizes[selectedResizable]
+    : undefined;
   const selectedSection =
     selected && (SECTION_KEYS as readonly string[]).includes(selected)
       ? (selected as SectionKey)
@@ -1084,7 +1160,7 @@ export default function Editor() {
           }
         />
       ) : null}
-      {selectedInfo || selectedSection ? (
+      {selectedInfo || selectedSection || selectedResizable ? (
         <div className="editor-selected">
           {selectedInfo ? (
             <>
@@ -1101,6 +1177,22 @@ export default function Editor() {
               </button>
               .
             </>
+          ) : null}
+          {selectedResizable ? (
+            <span className="editor-selected-size">
+              {selectedSize ? (
+                <>
+                  size {selectedSize.width ?? "auto"} ×{" "}
+                  {selectedSize.height ?? "auto"}
+                  {" · "}
+                  <Btn small onClick={() => resetBoxSize(selectedResizable)}>
+                    reset size
+                  </Btn>
+                </>
+              ) : (
+                "drag an edge or corner to resize"
+              )}
+            </span>
           ) : null}
           <Btn small onClick={() => setSelected(null)}>
             done
@@ -1121,6 +1213,7 @@ export default function Editor() {
           onEditText={openTextEdit}
           editingText={textEdit?.target ?? null}
           onReorderSection={reorderSection}
+          onResizeBox={resizeBox}
         />
       </div>
       <div className="retro-meta" style={{ marginTop: 4 }}>
@@ -1910,6 +2003,29 @@ export default function Editor() {
               />{" "}
               show my mood emoticon
             </label>
+            <div className="retro-subbox" style={{ marginBottom: 6 }}>
+              <b>Box sizes</b>
+              <div className="retro-meta">
+                Hover the edge or corner of any box in the preview until the
+                resize cursor appears, then drag. A handle can also be focused
+                and nudged with the arrow keys. Boxes never shrink past a
+                usable minimum, and your sizes are saved with the rest of the
+                layout.
+              </div>
+              {Object.keys(draft.layout.sizes).length ? (
+                <Btn
+                  small
+                  onClick={() =>
+                    apply((settings) => ({
+                      ...settings,
+                      layout: { ...settings.layout, sizes: {} },
+                    }))
+                  }
+                >
+                  reset every box size
+                </Btn>
+              ) : null}
+            </div>
             <b style={{ fontSize: 10 }}>Section order</b>
             <p className="retro-meta" style={{ margin: "2px 0 4px" }}>
               Drag a box in the preview onto another box to move it there (drop

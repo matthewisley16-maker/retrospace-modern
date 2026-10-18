@@ -1360,6 +1360,13 @@
     padding: 3px 5px;
     font-size: 10px;
   }
+  .editor-selected-size {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    color: inherit;
+    opacity: 0.9;
+  }
   .editor-preview {
     border: 1px solid var(--site-border, #6699cc);
     background: var(--site-page-bg, #e5e5e5);
@@ -1732,6 +1739,10 @@
     border: 1px solid #ff2f9a;
     background: #fff0f7;
     cursor: grab;
+    /* the corner resize handles are close to the corner: keep the reorder grip
+       on top so dragging a box between slots is never mistaken for a resize */
+    position: relative;
+    z-index: 10;
   }
   .editor-preview .ms-box-dragging {
     opacity: 0.45;

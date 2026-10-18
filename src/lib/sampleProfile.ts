@@ -187,6 +187,23 @@ function box(title: string, body: string, part: string, hot?: string) {
   </div>`;
 }
 
+/**
+ * Applies a member's saved box size to a rendered panel. The public board and
+ * this preview therefore agree on the layout the member dragged, down to the
+ * pixel, instead of a preview showing theme defaults for a resized page.
+ */
+function withBoxSize(html: string, settings: ThemeSettings, key: string): string {
+  const size = settings.layout.sizes?.[key];
+  if (!size) return html;
+  const parts: string[] = ["max-width:100%"];
+  if (size.width !== undefined) parts.push(`width:${size.width}px`);
+  if (size.height !== undefined) parts.push(`height:${size.height}px`);
+  return html.replace(
+    `<div class="ms-box" id="ms-${key}"`,
+    `<div class="ms-box ms-box-sized" id="ms-${key}" style="${parts.join(";")}"`,
+  );
+}
+
 function sectionHtml(
   key: string,
   data: SampleData,
@@ -312,10 +329,12 @@ export function sampleProfileBody(
     s.layout.order?.length ? s.layout.order : [...SECTION_KEYS]
   ).filter((key) => (SECTION_KEYS as readonly string[]).includes(key));
   const leftKeys = order.filter((key) => LEFT_SECTION_KEYS.includes(key as never));
-  const leftBoxes = leftKeys.map((key) => sectionHtml(key, data, settings)).join("");
+  const leftBoxes = leftKeys
+    .map((key) => withBoxSize(sectionHtml(key, data, settings), settings, key))
+    .join("");
   const rightBoxes = order
     .filter((key) => !LEFT_SECTION_KEYS.includes(key as never))
-    .map((key) => sectionHtml(key, data, settings))
+    .map((key) => withBoxSize(sectionHtml(key, data, settings), settings, key))
     .join("");
 
   const decorations = s.decorations
@@ -359,10 +378,16 @@ export function sampleProfileBody(
   // "cover and song info only" layouts get the same artwork and words without
   // the browser's transport, matching what the member's own page will show.
   const playerControls = s.musicPlayer.controls !== false;
+  const playerSize = s.layout.sizes?.musicPlayer;
+  const playerStyle = playerSize
+    ? ` class="ms-player ms-box-sized" style="max-width:100%;${
+        playerSize.width !== undefined ? `width:${playerSize.width}px;` : ""
+      }${playerSize.height !== undefined ? `height:${playerSize.height}px;` : ""}"`
+    : ` class="ms-player"`;
   const player =
     s.musicPlayer.skin === "hidden"
       ? ""
-      : `<div class="ms-player" id="ms-player-area" data-ms-part="musicPlayer">
+      : `<div${playerStyle} id="ms-player-area" data-ms-part="musicPlayer">
           <div class="ms-player-title"><b>${escapeHtml(s.musicPlayer.label || "My profile song")}</b></div>
           ${
             data.songUrl
@@ -391,7 +416,7 @@ export function sampleProfileBody(
     </div>`;
 
   const contact = s.layout.showContactBox
-    ? box(
+    ? withBoxSize(box(
         "Contacting " + escapeHtml(data.displayName.split(" ")[0]),
         `<table class="ms-contact">
           <tr><th>Handle</th><td>@${escapeHtml(data.handle)}</td></tr>
@@ -401,7 +426,7 @@ export function sampleProfileBody(
           <tr><th>Add friend</th><td><a href="#">add to friends</a></td></tr>
         </table>`,
         "contactBox",
-      )
+      ), s, "contactBox")
     : "";
 
   // The player's saved position decides where it appears, exactly as the board
@@ -414,9 +439,13 @@ export function sampleProfileBody(
 
   const custom = sanitizeCustomHtml(s.customHtml);
   const customBox = custom
-    ? box(
-        `<span class="ms-heading${s.effects.glitterText ? " ms-glitter" : ""}">My own HTML</span>`,
-        `<div class="ms-custom-html">${custom}</div>`,
+    ? withBoxSize(
+        box(
+          `<span class="ms-heading${s.effects.glitterText ? " ms-glitter" : ""}">My own HTML</span>`,
+          `<div class="ms-custom-html">${custom}</div>`,
+          "customHtml",
+        ),
+        s,
         "customHtml",
       )
     : "";

@@ -625,3 +625,193 @@
     transform: translate(-50%, -120%) scale(0.6);
   }
 }
+
+/* ---- box sizes and drag-to-resize -----------------------------------
+   A member can drag the edge or corner of a box in the visual editor. Only the
+   editor renders handles, so a published profile can never be resized by a
+   visitor; the sized-box rules live here because the sandboxed preview loads
+   this same sheet, which keeps a preview identical to the real page. */
+.ms-box-resizable {
+  position: relative;
+}
+.ms-box-sized {
+  box-sizing: border-box;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.ms-box-sized > .ms-box-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+/* a slot (the real comments list, say) brings its own .ms-box: size the
+   wrapper and let the inner box fill it, so both surfaces agree */
+.ms-slot-box {
+  margin-bottom: 8px;
+}
+.ms-slot-box > .ms-box {
+  margin-bottom: 0;
+}
+.ms-slot-box.ms-box-sized > .ms-box {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.ms-slot-box.ms-box-sized > .ms-box > .ms-box-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.ms-player-wrap.ms-box-sized {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+}
+.ms-player-wrap.ms-box-sized > .ms-player {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ms-player.ms-box-sized {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: auto;
+}
+.ms-box-resizing {
+  outline: 2px dashed rgba(74, 127, 181, 0.9);
+  outline-offset: 1px;
+  /* a drag must never select the words or drag a picture out of the box */
+  user-select: none;
+}
+.ms-resize-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+}
+.ms-resize-handle {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  opacity: 0.22;
+  touch-action: none;
+  user-select: none;
+  transition: opacity 0.12s ease;
+}
+.ms-resize-grip {
+  display: block;
+  background: #8aa4c8;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+.ms-box-resizable:hover .ms-resize-handle,
+.ms-resize-handle:focus-visible,
+.ms-resize-handle.is-active {
+  opacity: 0.95;
+}
+.ms-resize-handle:focus-visible {
+  outline: 2px solid #003366;
+  outline-offset: 1px;
+}
+.ms-resize-n,
+.ms-resize-s {
+  left: 12px;
+  right: 12px;
+  height: 10px;
+}
+.ms-resize-n {
+  top: -5px;
+  cursor: ns-resize;
+}
+.ms-resize-s {
+  bottom: -5px;
+  cursor: ns-resize;
+}
+.ms-resize-e,
+.ms-resize-w {
+  top: 12px;
+  bottom: 12px;
+  width: 10px;
+}
+.ms-resize-e {
+  right: -5px;
+  cursor: ew-resize;
+}
+.ms-resize-w {
+  left: -5px;
+  cursor: ew-resize;
+}
+.ms-resize-n .ms-resize-grip,
+.ms-resize-s .ms-resize-grip {
+  width: 26px;
+  height: 4px;
+  margin: 3px auto;
+}
+.ms-resize-e .ms-resize-grip,
+.ms-resize-w .ms-resize-grip {
+  width: 4px;
+  height: 26px;
+  margin: auto 3px;
+}
+.ms-resize-ne,
+.ms-resize-nw,
+.ms-resize-se,
+.ms-resize-sw {
+  width: 16px;
+  height: 16px;
+}
+.ms-resize-nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+.ms-resize-ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+.ms-resize-sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+.ms-resize-se {
+  bottom: -6px;
+  right: -6px;
+  cursor: nwse-resize;
+}
+.ms-resize-ne .ms-resize-grip,
+.ms-resize-nw .ms-resize-grip,
+.ms-resize-se .ms-resize-grip,
+.ms-resize-sw .ms-resize-grip {
+  width: 9px;
+  height: 9px;
+  margin: 3px;
+  border-radius: 50%;
+}
+/* touch screens have no hover, so the handles stay visible and get a bigger
+   target — a finger can grab an edge without hunting for it */
+@media (pointer: coarse) {
+  .ms-resize-handle {
+    opacity: 0.7;
+  }
+  .ms-resize-n,
+  .ms-resize-s {
+    height: 16px;
+  }
+  .ms-resize-e,
+  .ms-resize-w {
+    width: 16px;
+  }
+  .ms-resize-nw,
+  .ms-resize-ne,
+  .ms-resize-sw,
+  .ms-resize-se {
+    width: 22px;
+    height: 22px;
+  }
+}

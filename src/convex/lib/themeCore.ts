@@ -28,6 +28,15 @@ const decorationValidator = v.object({
   ),
 });
 
+/**
+ * A custom size for one profile box, in pixels. Either side may be absent, so a
+ * member can make a box taller without touching its width or vice versa.
+ */
+const boxSizeValidator = v.object({
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
+});
+
 export const themeSettingsValidator = v.object({
   version: v.number(),
   background: v.object({
@@ -99,6 +108,12 @@ export const themeSettingsValidator = v.object({
     order: v.array(v.string()),
     showContactBox: v.boolean(),
     showMoodEmoticon: v.boolean(),
+    /**
+     * Sizes the member dragged in the visual editor, keyed by box key. Empty for
+     * a layout nobody has resized, so every existing theme keeps its own
+     * proportions until a box is deliberately made bigger or smaller.
+     */
+    sizes: v.record(v.string(), boxSizeValidator),
   }),
   musicPlayer: v.object({
     skin: v.union(
@@ -185,6 +200,129 @@ export const SECTION_KEYS = [
 ] as const;
 
 export type SectionKey = (typeof SECTION_KEYS)[number];
+
+/**
+ * Everything the visual editor lets a member drag a size onto: every profile
+ * section plus the boxes that are not sections (the player, the contact panel
+ * and the member's own HTML).
+ */
+export const RESIZABLE_BOX_KEYS = [
+  ...SECTION_KEYS,
+  "musicPlayer",
+  "contactBox",
+  "customHtml",
+] as const;
+
+export type ResizableBoxKey = (typeof RESIZABLE_BOX_KEYS)[number];
+
+export type BoxSize = { width?: number; height?: number };
+
+export type BoxSizeLimits = {
+  minWidth: number;
+  minHeight: number;
+  maxWidth: number;
+  maxHeight: number;
+};
+
+/**
+ * How small (and how large) each kind of box may get. A biography can be a
+ * narrow column of text; a music player needs room for its transport buttons;
+ * none of them may collapse to nothing or grow past any sane page width.
+ */
+const BOX_LIMITS: Record<ResizableBoxKey, BoxSizeLimits> = {
+  aboutMe: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  whoIdLikeToMeet: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  details: { minWidth: 170, minHeight: 80, maxWidth: 1600, maxHeight: 2000 },
+  interests: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  music: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  movies: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  tv: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  books: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  heroes: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  top8: { minWidth: 170, minHeight: 90, maxWidth: 1600, maxHeight: 2000 },
+  friends: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  comments: { minWidth: 180, minHeight: 90, maxWidth: 1600, maxHeight: 2400 },
+  testimonials: { minWidth: 170, minHeight: 80, maxWidth: 1600, maxHeight: 2400 },
+  blog: { minWidth: 150, minHeight: 70, maxWidth: 1600, maxHeight: 2000 },
+  musicPlayer: { minWidth: 200, minHeight: 70, maxWidth: 1600, maxHeight: 600 },
+  contactBox: { minWidth: 150, minHeight: 80, maxWidth: 1600, maxHeight: 1200 },
+  customHtml: { minWidth: 150, minHeight: 60, maxWidth: 1600, maxHeight: 2400 },
+};
+
+export const DEFAULT_BOX_LIMITS: BoxSizeLimits = {
+  minWidth: 150,
+  minHeight: 70,
+  maxWidth: 1600,
+  maxHeight: 2000,
+};
+
+export function isResizableBoxKey(value: unknown): value is ResizableBoxKey {
+  return (
+    typeof value === "string" &&
+    (RESIZABLE_BOX_KEYS as readonly string[]).includes(value)
+  );
+}
+
+export function boxSizeLimits(key: string): BoxSizeLimits {
+  return isResizableBoxKey(key) ? BOX_LIMITS[key] : DEFAULT_BOX_LIMITS;
+}
+
+/**
+ * Keeps only real, in-range box sizes. Called on every saved layout, so a
+ * hand-written or older document can never produce a zero-width box or a size
+ * the browser would refuse to lay out.
+ */
+export function normalizeBoxSizes(input: unknown): Record<string, BoxSize> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+  const raw = input as Record<string, unknown>;
+  const out: Record<string, BoxSize> = {};
+  for (const key of RESIZABLE_BOX_KEYS) {
+    const value = raw[key];
+    if (!value || typeof value !== "object") continue;
+    const limits = boxSizeLimits(key);
+    const width = Number((value as BoxSize).width);
+    const height = Number((value as BoxSize).height);
+    const size: BoxSize = {};
+    if (Number.isFinite(width) && width > 0) {
+      size.width = Math.round(
+        Math.min(limits.maxWidth, Math.max(limits.minWidth, width)),
+      );
+    }
+    if (Number.isFinite(height) && height > 0) {
+      size.height = Math.round(
+        Math.min(limits.maxHeight, Math.max(limits.minHeight, height)),
+      );
+    }
+    if (size.width !== undefined || size.height !== undefined) out[key] = size;
+  }
+  return out;
+}
+
+/** The saved size for a box, if the member resized it. */
+export function boxSizeFor(
+  settings: Pick<ThemeSettings, "layout">,
+  key: string,
+): BoxSize | undefined {
+  return settings.layout.sizes?.[key];
+}
+
+/**
+ * Keeps the sizes a member dragged when a different theme is applied.
+ *
+ * A member's box sizes are their own work, not part of the theme: installing a
+ * layout changes the furniture around the boxes. Sizes are pixels, so they
+ * drop onto any theme without breaking its CSS; normalizeBoxSizes clamps them
+ * if the new theme can show less room. A member who has never resized anything
+ * keeps the theme's own proportions.
+ */
+export function withMemberBoxSizes(
+  settings: ThemeSettings,
+  previous: Pick<ThemeSettings, "layout"> | undefined,
+): ThemeSettings {
+  const sizes = normalizeBoxSizes(previous?.layout?.sizes ?? {});
+  if (!Object.keys(sizes).length) return settings;
+  return { ...settings, layout: { ...settings.layout, sizes } };
+}
 
 export const SECTION_LABELS: Record<SectionKey, string> = {
   aboutMe: "About me",
@@ -347,6 +485,7 @@ export function defaultSettings(): ThemeSettings {
       order: [...SECTION_KEYS],
       showContactBox: true,
       showMoodEmoticon: true,
+      sizes: {},
     },
     musicPlayer: {
       skin: "classic",
@@ -2096,6 +2235,9 @@ export function applyPresetSettings(
       order: base.layout.order,
       showContactBox: base.layout.showContactBox,
       showMoodEmoticon: base.layout.showMoodEmoticon,
+      // sizes a member dragged are their own work: a new theme changes the
+      // furniture around the boxes, never the proportions they chose
+      sizes: base.layout.sizes,
     },
     musicPlayer: {
       ...next.musicPlayer,
@@ -3203,6 +3345,9 @@ export function normalizeSettings(input: unknown): ThemeSettings {
     ...SECTION_KEYS.filter((key) => !order.includes(key)),
   ];
   merged.layout.columns = merged.layout.columns === 1 ? 1 : 2;
+  merged.layout.sizes = normalizeBoxSizes(
+    (merged.layout as { sizes?: unknown }).sizes,
+  );
   merged.musicPlayer.skin = (MUSIC_SKINS as readonly string[]).includes(
     merged.musicPlayer.skin,
   )
