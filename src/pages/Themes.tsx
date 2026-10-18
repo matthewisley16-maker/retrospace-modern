@@ -83,6 +83,9 @@ function ThemeCard({
           {theme.description || "No description yet."}
         </div>
         <div className="retro-meta">
+          preview above is a sample profile, not a real member
+        </div>
+        <div className="retro-meta">
           by{" "}
           {theme.owner ? (
             <Link to={`/profile/${theme.owner.handle}`}>{theme.owner.displayName}</Link>

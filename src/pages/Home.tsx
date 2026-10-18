@@ -106,18 +106,19 @@ export default function Home() {
               </div>
               <div style={{ flex: "1 1 300px", minWidth: 240 }}>
                 <div className="retro-subbox">
-                  <b>Why people are here</b>
+                  <b>Make it yours</b>
                   <p style={{ margin: "4px 0 0 0" }}>
-                    “I came back for the Top 8. I stayed because someone
-                    actually replied to my bulletin.”
+                    Every profile here is a layout. Start from a preset, use the
+                    visual editor, ask the AI designer, or write your own CSS.
                   </p>
-                  <div className="retro-meta">— Cleo Park, @glitterdose</div>
                 </div>
                 <div className="retro-subbox">
-                  <b>Members online</b>
+                  <b>Members</b>
                   <p style={{ margin: "4px 0 0 0" }} className="retro-meta">
                     {recommendations
-                      ? `${recommendations.recentlyJoined.length} recent sign-ups · plans for a basement show this Friday`
+                      ? recommendations.recentlyJoined.length > 0
+                        ? `${recommendations.recentlyJoined.length} recently joined`
+                        : "You're early. The board is quiet for now."
                       : "loading…"}
                   </p>
                 </div>
@@ -202,6 +203,11 @@ export default function Home() {
             {recommendations === undefined ? (
               <Loading what="members" />
             ) : (
+              recommendations.recentlyJoined.length === 0 ? (
+                <Empty>
+                  No other members have joined yet. Share the link with a friend.
+                </Empty>
+              ) : (
               <table className="retro-table">
                 <thead>
                   <tr>
@@ -235,6 +241,7 @@ export default function Home() {
                   ))}
                 </tbody>
               </table>
+              )
             )}
           </Box>
         </div>
@@ -245,7 +252,7 @@ export default function Home() {
             {recommendations === undefined ? (
               <Loading what="members" />
             ) : recommendations.suggested.length === 0 ? (
-              <Empty>You already know everybody.</Empty>
+              <Empty>No other members yet.</Empty>
             ) : (
               <div>
                 {recommendations.suggested.slice(0, 5).map((member) => (
@@ -267,6 +274,11 @@ export default function Home() {
           <Box title="Community layouts" right={<Link to="/themes">all layouts</Link>}>
             {themes === undefined ? (
               <Loading what="layouts" />
+            ) : themes.length === 0 ? (
+              <Empty>
+                No layouts published yet.{" "}
+                <Link to="/editor">Make the first one</Link>.
+              </Empty>
             ) : (
               <div style={{ display: "grid", gap: 6 }}>
                 {themes.map((theme) => (
@@ -293,6 +305,8 @@ export default function Home() {
           <Box title="Groups" right={<Link to="/groups">all groups</Link>}>
             {groups === undefined ? (
               <Loading what="groups" />
+            ) : groups.length === 0 ? (
+              <Empty>No groups yet.</Empty>
             ) : (
               <div>
                 {groups.slice(0, 5).map((group) => (

@@ -1,5 +1,6 @@
 import {
   SECTION_KEYS,
+  sanitizeCustomHtml,
   defaultSettings,
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
@@ -302,6 +303,15 @@ export function sampleProfileBody(
   const leftColumn = `<div class="ms-column" style="flex:0 0 22%">${picture}${player}${contact}${interests}</div>`;
   const rightColumnHtml = `<div class="ms-column" style="flex:1 1 auto;min-width:0">${rightColumn}</div>`;
 
+  const custom = sanitizeCustomHtml(s.customHtml);
+  const customBox = custom
+    ? box(
+        `<span class="ms-heading${s.effects.glitterText ? " ms-glitter" : ""}">My own HTML</span>`,
+        `<div class="ms-custom-html">${custom}</div>`,
+        "customHtml",
+      )
+    : "";
+
   const columns =
     s.layout.columns === 1
       ? `<div>${picture}${player}${contact}</div><div>${rightColumn}${interests}</div>`
@@ -318,6 +328,7 @@ export function sampleProfileBody(
             <div style="font-size:10px">${escapeHtml(data.mood)}</div>
           </div>
           ${columns}
+          ${customBox}
         </div>
       </div>
     </div>

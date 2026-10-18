@@ -19,9 +19,9 @@ import {
   defaultSettings,
   normalizeSettings,
   safeImageUrl,
+  sanitizeScopedCss,
   type ThemeSettings,
 } from "./lib/themeCore";
-import { ensureSeed } from "./seed";
 
 export const DEFAULT_PRIVACY = {
   profilePublic: true,
@@ -78,8 +78,6 @@ export const ensure = mutation({
   handler: async (ctx, args) => {
     const existing = await currentProfile(ctx);
     if (existing) return existing._id;
-
-    await ensureSeed(ctx);
 
     const authId = await getAuthUserId(ctx);
     if (!authId) throw new Error("Sign in first to create your profile.");
@@ -446,7 +444,9 @@ export const saveTheme = mutation({
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
     const settings: ThemeSettings = normalizeSettings(args.settings);
-    if (args.customCss !== undefined) settings.advancedCss = args.customCss;
+    if (args.customCss !== undefined) {
+      settings.advancedCss = sanitizeScopedCss(args.customCss);
+    }
     const css = buildThemeCss(settings, settings.advancedCss);
     await ctx.db.patch(me._id, {
       themeSettings: settings,

@@ -1,5 +1,6 @@
 import {
   SECTION_KEYS,
+  sanitizeCustomHtml,
   type SectionKey,
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
@@ -333,6 +334,8 @@ export function ProfileBoard({
     );
   });
 
+  const customHtml = sanitizeCustomHtml(settings.customHtml);
+
   const hearts = settings.effects.fallingHearts ? (
     <div className="ms-falling-hearts">
       {Array.from({ length: 12 }).map((_, index) => (
@@ -425,6 +428,17 @@ export function ProfileBoard({
                 </div>
               </div>
             )}
+
+            {/* member-written HTML, scrubbed before it ever reaches the DOM */}
+            {customHtml ? (
+              <div className="ms-box">
+                <div className="ms-box-header">My own HTML</div>
+                <div
+                  className="ms-box-body ms-custom-html"
+                  dangerouslySetInnerHTML={{ __html: customHtml }}
+                />
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

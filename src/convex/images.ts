@@ -111,6 +111,105 @@ export const search = action({
   },
 });
 
+function googleConfig() {
+  const key = process.env.GOOGLE_CSE_API_KEY;
+  const cx = process.env.GOOGLE_CSE_ID;
+  return { key, cx, configured: Boolean(key && cx) };
+}
+
+/**
+ * Which image sources are actually usable on this deployment. The editor uses
+ * this to avoid promising a search that is not connected.
+ */
+export const providers = action({
+  args: {},
+  handler: async () => {
+    const google = googleConfig();
+    return {
+      openverse: true,
+      google: google.configured,
+      // Pinterest's API needs approved app access, so we link out instead of
+      // pretending an unauthenticated search endpoint exists.
+      pinterest: false,
+      pinterestLinks: true,
+      googleImagesLinks: true,
+      requiredEnv: {
+        google: ["GOOGLE_CSE_API_KEY", "GOOGLE_CSE_ID"],
+        pinterest: ["PINTEREST_ACCESS_TOKEN (requires approved Pinterest API access)"],
+      },
+    };
+  },
+});
+
+/**
+ * Google Programmable Search image results. Requires GOOGLE_CSE_API_KEY and
+ * GOOGLE_CSE_ID on the Convex deployment; throws a clear message otherwise.
+ */
+export const searchGoogle = action({
+  args: { term: v.string(), page: v.optional(v.number()) },
+  handler: async (ctx, { term, page }): Promise<ImageResult[]> => {
+    const me = await ctx.runQuery(internal.images.viewer, {});
+    if (!me) throw new Error("Sign in to search for images.");
+
+    const query = term.trim().slice(0, 80);
+    if (query.length < 2) throw new Error("Describe what you're looking for.");
+
+    const google = googleConfig();
+    if (!google.configured) {
+      throw new Error(
+        "Google image search is not configured on this deployment. Add GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID to the Convex environment (a Programmable Search Engine with image search enabled), then try again. You can still use Openverse, paste an image link, or upload a file.",
+      );
+    }
+
+    const start = (Math.max(1, Math.floor(page ?? 1)) - 1) * 10 + 1;
+    const url =
+      `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(google.key!)}` +
+      `&cx=${encodeURIComponent(google.cx!)}&q=${encodeURIComponent(query)}` +
+      `&searchType=image&num=10&start=${start}&safe=active`;
+
+    let response: Response;
+    try {
+      response = await fetch(url, { headers: { Accept: "application/json" } });
+    } catch {
+      throw new Error("Could not reach Google image search. Try again.");
+    }
+    if (!response.ok) {
+      throw new Error(
+        `Google image search answered with HTTP ${response.status}. Check the API key, the search engine id and the quota.`,
+      );
+    }
+
+    const payload = (await response.json()) as {
+      items?: Record<string, unknown>[];
+    };
+    const items = Array.isArray(payload.items) ? payload.items : [];
+
+    return items
+      .map((entry): ImageResult | null => {
+        const image = (entry.image ?? {}) as Record<string, unknown>;
+        const full = httpsOrEmpty(entry.link);
+        const thumb = httpsOrEmpty(image.thumbnailLink) || full;
+        const landing = httpsOrEmpty(image.contextLink);
+        if (!full && !thumb) return null;
+        return {
+          id: String(entry.cacheId ?? full).slice(0, 80),
+          title: String(entry.title ?? "Untitled").slice(0, 140),
+          thumbnail: thumb,
+          url: full || thumb,
+          creator: String(entry.displayLink ?? "unknown source").slice(0, 80),
+          creatorUrl: landing,
+          license: "check the source",
+          licenseUrl: "",
+          source: "google",
+          sourceUrl: landing,
+          width: typeof image.width === "number" ? image.width : null,
+          height: typeof image.height === "number" ? image.height : null,
+        };
+      })
+      .filter((entry): entry is ImageResult => entry !== null);
+  },
+});
+
 /** Validates a pasted image URL before it is saved into a theme. */
 export const checkUrl = action({
   args: { url: v.string() },

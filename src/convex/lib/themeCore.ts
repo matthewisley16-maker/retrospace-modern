@@ -106,6 +106,7 @@ export const themeSettingsValidator = v.object({
     marqueeMood: v.boolean(),
   }),
   advancedCss: v.string(),
+  customHtml: v.string(),
 });
 
 export type ThemeSettings = Infer<typeof themeSettingsValidator>;
@@ -201,7 +202,7 @@ export function defaultSettings(): ThemeSettings {
       boxBorder: "#6699cc",
       headerText: "#ffffff",
       headerFrom: "#003366",
-      headerTo: "#4a7fb5",
+      headerTo: "#003366",
     },
     fonts: {
       body: "Verdana, Geneva, sans-serif",
@@ -248,6 +249,7 @@ export function defaultSettings(): ThemeSettings {
       marqueeMood: false,
     },
     advancedCss: "",
+    customHtml: "",
   };
 }
 
@@ -1294,6 +1296,132 @@ export function sanitizeScopedCss(input: string, scope = ".ms-profile"): string 
   return out.join("\n");
 }
 
+/* ------------------------------------------------------------------ */
+/*  Member-written HTML (rendered only after being scrubbed)           */
+/* ------------------------------------------------------------------ */
+
+const HTML_ALLOWED_TAGS = new Set([
+  "a", "b", "big", "blockquote", "br", "center", "cite", "code", "dd", "del",
+  "div", "dl", "dt", "em", "font", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
+  "i", "img", "ins", "kbd", "li", "marquee", "ol", "p", "pre", "s", "small",
+  "span", "strike", "strong", "sub", "sup", "table", "tbody", "td", "tfoot",
+  "th", "thead", "tr", "tt", "u", "ul",
+]);
+
+const HTML_VOID_TAGS = new Set(["br", "hr", "img"]);
+
+const HTML_ALLOWED_ATTRS = new Set([
+  "align", "alt", "bgcolor", "border", "cellpadding", "cellspacing", "class",
+  "color", "colspan", "face", "height", "href", "hspace", "rowspan", "size",
+  "src", "style", "target", "title", "valign", "vspace", "width",
+]);
+
+/** Tags that can execute, load or frame something: removed with their content. */
+const HTML_BANNED = [
+  "script", "style", "iframe", "object", "embed", "link", "meta", "form",
+  "input", "button", "select", "textarea", "svg", "math", "base", "applet",
+  "frame", "frameset", "template", "audio", "video", "source",
+].join("|");
+
+function escapeText(value: string): string {
+  return value
+    .replace(/&(?![a-zA-Z#][a-zA-Z0-9]{0,8};)/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function safeHtmlUrl(value: string): string {
+  const url = value.trim();
+  if (!url) return "";
+  if (/^(https:\/\/|\/|#|mailto:)/i.test(url)) return url.slice(0, 500);
+  return "";
+}
+
+function safeInlineStyle(value: string): string {
+  return value
+    .replace(/[<>]/g, "")
+    .replace(
+      /(expression|javascript:|vbscript:|@import|behavior\s*:|-moz-binding)/gi,
+      "",
+    )
+    .replace(/position\s*:\s*fixed/gi, "position:static")
+    .slice(0, 400);
+}
+
+function sanitizeAttributes(raw: string): string {
+  const out: string[] = [];
+  const re =
+    /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+  let match: RegExpExecArray | null;
+  let count = 0;
+  while ((match = re.exec(raw)) && count < 24) {
+    const name = match[1].toLowerCase();
+    if (!HTML_ALLOWED_ATTRS.has(name)) continue;
+    const value = match[2] ?? match[3] ?? match[4] ?? "";
+    let clean = "";
+    if (name === "href" || name === "src") {
+      clean = safeHtmlUrl(value);
+      if (!clean) continue;
+      if (name === "src" && !/^https:\/\//i.test(clean)) continue;
+    } else if (name === "style") {
+      clean = safeInlineStyle(value);
+      if (!clean) continue;
+    } else if (name === "class") {
+      clean = value.replace(/[^a-zA-Z0-9_ -]/g, "").slice(0, 120);
+      if (!clean) continue;
+    } else if (/^(width|height|size|border|colspan|rowspan|hspace|vspace)$/.test(name)) {
+      clean = value.replace(/[^0-9%px]/gi, "").slice(0, 12);
+      if (!clean) continue;
+    } else {
+      clean = value.replace(/[<>&"]/g, "").slice(0, 120);
+      if (name === "color" || name === "bgcolor") {
+        clean = clean.replace(/[^#0-9a-zA-Z(),. ]/g, "").slice(0, 40);
+      }
+    }
+    out.push(`${name}="${clean.replace(/"/g, "&quot;")}"`);
+    count += 1;
+  }
+  return out.length ? ` ${out.join(" ")}` : "";
+}
+
+/**
+ * Scrubs member-written HTML down to a decorative subset: no scripts, no
+ * frames, no event handlers, no javascript: URLs, no fixed positioning. The
+ * result is safe to drop into a profile (and still cannot script the app),
+ * and the editor preview also runs it inside a sandboxed iframe.
+ */
+export function sanitizeCustomHtml(input: unknown): string {
+  if (typeof input !== "string" || !input.trim()) return "";
+  const source = input
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(new RegExp(`<(${HTML_BANNED})\\b[\\s\\S]*?<\\/\\1\\s*>`, "gi"), "")
+    .replace(new RegExp(`<\\/?(${HTML_BANNED})\\b[^>]*>`, "gi"), "")
+    .slice(0, 12000);
+
+  const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
+  let out = "";
+  let last = 0;
+  let tags = 0;
+  let match: RegExpExecArray | null;
+  while ((match = tagRe.exec(source)) && tags < 600) {
+    out += escapeText(source.slice(last, match.index));
+    last = tagRe.lastIndex;
+    tags += 1;
+    const closing = match[0].startsWith("</");
+    const tag = match[1].toLowerCase();
+    if (!HTML_ALLOWED_TAGS.has(tag)) continue;
+    if (closing) {
+      if (HTML_VOID_TAGS.has(tag)) continue;
+      out += `</${tag}>`;
+      continue;
+    }
+    const attrs = sanitizeAttributes(match[2] ?? "");
+    out += HTML_VOID_TAGS.has(tag) ? `<${tag}${attrs} />` : `<${tag}${attrs}>`;
+  }
+  out += escapeText(source.slice(last));
+  return out.trim().slice(0, 12000);
+}
+
 export function buildThemeCss(
   settings: ThemeSettings,
   customCss?: string,
@@ -1403,6 +1531,7 @@ export function normalizeSettings(input: unknown): ThemeSettings {
 
   merged.musicPlayer.label = String(merged.musicPlayer.label ?? "").slice(0, 40);
   merged.advancedCss = sanitizeScopedCss(String(merged.advancedCss ?? ""));
+  merged.customHtml = sanitizeCustomHtml(merged.customHtml);
   merged.version = 1;
   return merged;
 }

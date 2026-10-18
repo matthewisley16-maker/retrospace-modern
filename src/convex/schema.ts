@@ -323,6 +323,8 @@ const schema = defineSchema(
       remixOf: v.optional(v.id("themes")),
       remixOfName: v.optional(v.string()),
       remixOfCreator: v.optional(v.string()),
+      // image URLs the creator chose for this layout, kept for credit
+      imageRefs: v.optional(v.array(v.string())),
       version: v.number(),
       isDemo: v.boolean(),
       createdAt: v.number(),

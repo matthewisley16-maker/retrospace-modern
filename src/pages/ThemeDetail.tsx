@@ -161,6 +161,37 @@ export default function ThemeDetail() {
             ) : null}
           </Box>
 
+          {theme.imageRefs && theme.imageRefs.length > 0 ? (
+            <Box title={`Images used (${theme.imageRefs.length})`}>
+              <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                {theme.imageRefs.map((url) => (
+                  <a
+                    key={url}
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    title={url}
+                  >
+                    <img
+                      src={url}
+                      alt=""
+                      style={{
+                        width: 64,
+                        height: 64,
+                        objectFit: "cover",
+                        border: "1px solid #6699cc",
+                      }}
+                    />
+                  </a>
+                ))}
+              </div>
+              <p className="retro-meta" style={{ marginBottom: 0 }}>
+                Chosen by the creator. Check the licence at each source before
+                reusing a picture, and credit the creator where required.
+              </p>
+            </Box>
+          ) : null}
+
           {data.isOwner ? (
             <Box title="Owner tools">
               <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>

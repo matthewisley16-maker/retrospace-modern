@@ -111,9 +111,9 @@ export function Shell({ children }: { children: ReactNode }) {
           <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 8 }}>
             <span
               style={{
-                background: "linear-gradient(180deg,#4a7fb5,#003366)",
+                background: "#003366",
                 color: "#ffffff",
-                border: "1px solid #003366",
+                border: "1px solid #002244",
                 fontWeight: "bold",
                 fontSize: 18,
                 padding: "2px 8px",

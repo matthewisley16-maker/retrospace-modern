@@ -24,6 +24,7 @@ import {
   defaultSettings,
   mergeSettings,
   normalizeSettings,
+  settingsFromDescription,
   type Decoration,
   type SectionKey,
   type ThemeSettings,
@@ -110,6 +111,7 @@ type Panel =
   | "effects"
   | "images"
   | "css"
+  | "html"
   | "ai";
 
 const PANELS: { id: Panel; label: string }[] = [
@@ -127,6 +129,7 @@ const PANELS: { id: Panel; label: string }[] = [
   { id: "images", label: "Find images" },
   { id: "ai", label: "AI designer" },
   { id: "css", label: "Edit the code" },
+  { id: "html", label: "My own HTML" },
 ];
 
 function ColorRow({
@@ -217,6 +220,8 @@ export default function Editor() {
   const generateTheme = useAction(api.ai.generateTheme);
   const assistant = useAction(api.ai.assistant);
   const searchImages = useAction(api.images.search);
+  const searchGoogleImages = useAction(api.images.searchGoogle);
+  const imageProviders = useAction(api.images.providers);
   const checkUrl = useAction(api.images.checkUrl);
   const aiStatus = useAction(api.ai.status);
 
@@ -229,6 +234,7 @@ export default function Editor() {
   const [panel, setPanel] = useState<Panel>("start");
   const [selected, setSelected] = useState<string | null>(null);
   const [cssText, setCssText] = useState("");
+  const [htmlText, setHtmlText] = useState("");
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [aiOn, setAiOn] = useState<boolean | null>(null);
 
@@ -246,6 +252,13 @@ export default function Editor() {
     "background",
   );
   const [urlInput, setUrlInput] = useState("");
+  const [imageSource, setImageSource] = useState<"openverse" | "google" | "links">(
+    "openverse",
+  );
+  const [providerInfo, setProviderInfo] = useState<{
+    google: boolean;
+    requiredEnv: { google: string[] };
+  } | null>(null);
 
   // publish state
   const [themeName, setThemeName] = useState("My layout");
@@ -280,11 +293,17 @@ export default function Editor() {
     }
     setDraft(base);
     setCssText(base.advancedCss);
+    setHtmlText(base.customHtml ?? "");
     setReady(true);
     void aiStatus({})
       .then((status) => setAiOn(status.configured))
       .catch(() => setAiOn(false));
-  }, [ready, profile, themeParam, themeDoc, presetParam, aiStatus]);
+    void imageProviders({})
+      .then((info) =>
+        setProviderInfo({ google: info.google, requiredEnv: info.requiredEnv }),
+      )
+      .catch(() => setProviderInfo({ google: false, requiredEnv: { google: [] } }));
+  }, [ready, profile, themeParam, themeDoc, presetParam, aiStatus, imageProviders]);
 
   const css = useMemo(() => buildThemeCss(draft, cssText), [draft, cssText]);
 
@@ -337,6 +356,7 @@ export default function Editor() {
     setFuture([draft, ...future].slice(0, 40));
     setDraft(previous);
     setCssText(previous.advancedCss);
+    setHtmlText(previous.customHtml ?? "");
   }
 
   function redo() {
@@ -346,6 +366,7 @@ export default function Editor() {
     setHistory([...history, draft]);
     setDraft(next);
     setCssText(next.advancedCss);
+    setHtmlText(next.customHtml ?? "");
   }
 
   function selectPart(part: string) {
@@ -377,6 +398,7 @@ export default function Editor() {
         setFuture([]);
         setDraft(normalizeSettings(result.settings));
         setCssText(result.settings.advancedCss ?? "");
+        setHtmlText(result.settings.customHtml ?? "");
         setThemeName(result.name);
         setThemeDescription(result.description);
         setThemeCategory(result.category);
@@ -388,6 +410,7 @@ export default function Editor() {
           setHistory((current) => [...current, draft]);
           setFuture([]);
           setDraft(normalizeSettings(result.settings));
+          setHtmlText(result.settings.customHtml ?? "");
           if (mode === "code") setCssText(result.settings.advancedCss ?? "");
         }
         setChat((current) => [
@@ -414,12 +437,117 @@ export default function Editor() {
     setError(null);
     setImageResults(null);
     try {
-      const results = await searchImages({ term: imageTerm });
+      const results =
+        imageSource === "google"
+          ? await searchGoogleImages({ term: imageTerm })
+          : await searchImages({ term: imageTerm });
       setImageResults(results as ImageResult[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image search failed.");
       setImageResults([]);
     }
+  }
+
+  /**
+   * Builds a real theme from the written description and the pictures the
+   * member picked, without calling the AI. This is the offline fallback, and
+   * it uses those exact images.
+   */
+  function buildFromPicks() {
+    const described = settingsFromDescription(
+      prompt.trim() || themeName || "my profile",
+      draft,
+    ).settings;
+    let next = described;
+    const images = pickedImages;
+    if (images[0]) {
+      next = mergeSettings(next, {
+        background: { imageUrl: images[0], repeat: "repeat", size: "auto" },
+      });
+    }
+    if (images[1]) {
+      next = mergeSettings(next, { banner: { imageUrl: images[1] } });
+    }
+    const extras = images.slice(2, 6).map((url, index): Decoration => ({
+      id: `picked-${index}-${Date.now()}`,
+      kind: "image",
+      value: url,
+      x: 78 - index * 8,
+      y: 12 + index * 14,
+      size: 64,
+      rotate: 0,
+      opacity: 0.95,
+      animation: "float",
+    }));
+    if (extras.length) {
+      next = mergeSettings(next, {
+        decorations: [...next.decorations, ...extras].slice(0, 24),
+      });
+    }
+    setHistory((current) => [...current.slice(-40), draft]);
+    setFuture([]);
+    setDraft(normalizeSettings(next));
+    setOk(
+      images.length
+        ? "Built a layout from your description and the pictures you picked."
+        : "Built a layout from your description. Pick pictures to add them.",
+    );
+  }
+
+  /** Image URLs actually used by this layout, stored for credit. */
+  function collectImageRefs(settings: ThemeSettings): string[] {
+    const urls: string[] = [];
+    const add = (value: string) => {
+      if (value.startsWith("https://") && !urls.includes(value)) urls.push(value);
+    };
+    add(settings.background.imageUrl);
+    add(settings.banner.imageUrl);
+    for (const decoration of settings.decorations) {
+      if (decoration.kind === "image") add(decoration.value);
+    }
+    for (const url of pickedImages) add(url);
+    return urls.slice(0, 12);
+  }
+
+  /** Saves a private draft. Never publishes without a second, explicit click. */
+  function saveDraft() {
+    void run(async () => {
+      const imageRefs = collectImageRefs(draft);
+      if (themeParam && themeDoc?.isOwner) {
+        await updateTheme({
+          themeId: themeParam as Id<"themes">,
+          name: themeName,
+          description: themeDescription,
+          category: themeCategory,
+          tags: themeTags
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean)
+            .slice(0, 6),
+          settings: draft,
+          customCss: cssText,
+          publish: false,
+          note: "Saved as a draft",
+          imageRefs,
+        });
+        setOk("Draft saved privately. Publish it when you're happy with it.");
+        return;
+      }
+      const id = await createTheme({
+        name: themeName,
+        description: themeDescription,
+        category: themeCategory,
+        tags: themeTags
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+          .slice(0, 6),
+        settings: draft,
+        publish: false,
+        imageRefs,
+      });
+      navigate(`/editor?theme=${id}`);
+    }, "Draft saved privately. Publish it when you're happy with it.");
   }
 
   function applyImage(url: string) {
@@ -497,7 +625,8 @@ export default function Editor() {
 
   function publishLayout() {
     void run(async () => {
-      if (themeParam && profile?.themeId === themeParam) {
+      const imageRefs = collectImageRefs(draft);
+      if (themeParam && themeDoc?.isOwner) {
         await updateTheme({
           themeId: themeParam as Id<"themes">,
           name: themeName,
@@ -508,6 +637,7 @@ export default function Editor() {
           customCss: cssText,
           publish: true,
           note: "Saved and published from the editor",
+          imageRefs,
         });
         navigate(`/themes/${themeParam}`);
         return;
@@ -519,6 +649,7 @@ export default function Editor() {
         tags: themeTags.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 6),
         settings: draft,
         publish: true,
+        imageRefs,
       });
       navigate(`/themes/${id}`);
     }, "Published to the community gallery.");
@@ -650,6 +781,9 @@ export default function Editor() {
               <Btn small onClick={() => setPanel("css")}>
                 I know CSS, show me the code
               </Btn>
+              <Btn small onClick={() => setPanel("html")}>
+                I want to write my own HTML
+              </Btn>
               <Btn
                 small
                 disabled={busy}
@@ -658,6 +792,7 @@ export default function Editor() {
                     await resetTheme({});
                     setDraft(defaultSettings());
                     setCssText("");
+                    setHtmlText("");
                     setHistory((current) => [...current, draft]);
                   }, "Back to the classic default.")
                 }
@@ -1601,9 +1736,42 @@ export default function Editor() {
         {panel === "images" ? (
           <>
             <div className="retro-meta" style={{ marginBottom: 4 }}>
-              Real, openly licensed pictures from Openverse. Every result shows
-              its creator and licence — credit them on your page if you use one.
+              Real image search: Openverse returns openly licensed pictures with
+              credit, and Google Images works when this deployment has API keys.
+              Pinterest and the wider web can be searched by link and imported.
             </div>
+            <div style={{ display: "flex", gap: 3, flexWrap: "wrap", marginBottom: 5 }}>
+              <Btn
+                small
+                variant={imageSource === "openverse" ? "primary" : "default"}
+                onClick={() => setImageSource("openverse")}
+              >
+                Openverse (licensed)
+              </Btn>
+              <Btn
+                small
+                variant={imageSource === "google" ? "primary" : "default"}
+                onClick={() => setImageSource("google")}
+              >
+                Google Images
+              </Btn>
+              <Btn
+                small
+                variant={imageSource === "links" ? "primary" : "default"}
+                onClick={() => setImageSource("links")}
+              >
+                Pinterest / import
+              </Btn>
+            </div>
+            {imageSource === "google" && providerInfo && !providerInfo.google ? (
+              <Notice>
+                Google image search is not connected. Add{" "}
+                <b>GOOGLE_CSE_API_KEY</b> and <b>GOOGLE_CSE_ID</b> to the Convex
+                environment (Programmable Search Engine with image search on),
+                then reload. Meanwhile use the Google Images link below and paste
+                a picture URL.
+              </Notice>
+            ) : null}
             <Field label="What are you looking for?">
               <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                 <TextInput
@@ -1612,9 +1780,15 @@ export default function Editor() {
                   placeholder="2000s glitter background"
                   style={{ width: 220 }}
                 />
-                <Btn small variant="primary" onClick={() => void runImageSearch()}>
-                  Search
-                </Btn>
+                {imageSource !== "links" ? (
+                  <Btn small variant="primary" onClick={() => void runImageSearch()}>
+                    Search
+                  </Btn>
+                ) : (
+                  <span className="retro-meta" style={{ alignSelf: "center" }}>
+                    use the search links below
+                  </span>
+                )}
               </div>
             </Field>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
@@ -1648,11 +1822,67 @@ export default function Editor() {
                 </Btn>
               </div>
             </Field>
+            <div className="retro-subbox">
+              <b>Search Google Images and Pinterest</b>
+              <div className="retro-meta" style={{ marginBottom: 4 }}>
+                These open a normal image search in a new tab. Pick a picture
+                there, copy its image address, and paste it above. Pinterest's
+                API needs approved app access, so this deployment links out
+                instead of pretending a private endpoint works.
+              </div>
+              <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+                <a
+                  className="retro-btn retro-btn-small"
+                  href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(imageTerm)}`}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  Google Images
+                </a>
+                <a
+                  className="retro-btn retro-btn-small"
+                  href={`https://www.pinterest.com/search/pins/?q=${encodeURIComponent(imageTerm)}`}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  Pinterest
+                </a>
+                <a
+                  className="retro-btn retro-btn-small"
+                  href={`https://www.tumblr.com/search/${encodeURIComponent(imageTerm)}`}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  Tumblr
+                </a>
+              </div>
+              <div className="retro-meta" style={{ marginTop: 4 }}>
+                Only use pictures you have the right to use, and credit the
+                creator on your page. Search results are not automatically
+                licensed for reuse.
+              </div>
+            </div>
+            <div className="retro-subbox">
+              <b>Upload a picture</b>
+              <div className="retro-meta" style={{ marginBottom: 3 }}>
+                It will be used as the {imageTarget === "deco" ? "decoration" : imageTarget}.
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={uploadBusy}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void uploadBackground(file);
+                }}
+              />
+            </div>
             {pickedImages.length > 0 ? (
               <div className="retro-subbox" style={{ marginBottom: 6 }}>
-                <b>Picked for the AI ({pickedImages.length})</b>
-                <div className="retro-meta">
-                  The designer will try to work these into the layout.{" "}
+                <b>Picked pictures ({pickedImages.length})</b>
+                <div className="retro-meta" style={{ marginBottom: 3 }}>
+                  First becomes the background, second the banner, the rest
+                  become decorations. The AI uses these exact images.{" "}
                   <button
                     type="button"
                     className="retro-linkish"
@@ -1660,6 +1890,21 @@ export default function Editor() {
                   >
                     clear
                   </button>
+                </div>
+                <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+                  {pickedImages.map((url) => (
+                    <img
+                      key={url}
+                      src={url}
+                      alt=""
+                      style={{ width: 52, height: 52, objectFit: "cover", border: "1px solid #666" }}
+                    />
+                  ))}
+                </div>
+                <div style={{ marginTop: 4 }}>
+                  <Btn small onClick={buildFromPicks}>
+                    Build this layout from my picks (no AI)
+                  </Btn>
                 </div>
               </div>
             ) : null}
@@ -1794,6 +2039,9 @@ export default function Editor() {
                 <Btn type="submit" small variant="primary" disabled={thinking}>
                   {thinking ? "working…" : "Send to designer"}
                 </Btn>
+                <Btn small onClick={buildFromPicks} title="Works without the AI">
+                  Build from my picks
+                </Btn>
                 <Btn
                   small
                   disabled={history.length === 0}
@@ -1815,6 +2063,54 @@ export default function Editor() {
             <p className="retro-meta" style={{ marginBottom: 0 }}>
               Your chat is saved so the designer remembers what you asked for.
               Nothing is sent anywhere except the AI provider this site uses.
+            </p>
+          </>
+        ) : null}
+
+        {panel === "html" ? (
+          <>
+            <Notice kind="info">
+              Write your own HTML for a box on your profile. It is cleaned
+              before it is saved: scripts, frames and event handlers are
+              removed, links must be https, and the result only ever renders
+              inside your profile area.
+            </Notice>
+            <Field label={`Your own HTML (${htmlText.length} characters)`}>
+              <TextArea
+                rows={10}
+                value={htmlText}
+                onChange={(event) => setHtmlText(event.target.value)}
+                spellCheck={false}
+                style={{ fontFamily: "'Lucida Console', Monaco, monospace", fontSize: 11 }}
+                placeholder={`<div class="ms-box">\n  <div class="ms-box-header">top 8 forever</div>\n  <div class="ms-box-body">\n    <marquee>add me to your top 8 and i'll add you back</marquee>\n    <img src="https://example.com/butterfly.gif" width="80" alt="butterfly" />\n  </div>\n</div>`}
+              />
+            </Field>
+            <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+              <Btn
+                small
+                variant="primary"
+                onClick={() =>
+                  apply((settings) => ({ ...settings, customHtml: htmlText }))
+                }
+              >
+                apply HTML to preview
+              </Btn>
+              <Btn
+                small
+                onClick={() =>
+                  apply((settings) => ({ ...settings, customHtml: "" }))
+                }
+              >
+                remove this box
+              </Btn>
+            </div>
+            <p className="retro-meta">
+              Allowed tags: div, span, p, b, i, u, em, strong, small, big,
+              center, font, marquee, img, a, ul, ol, li, table, tr, td, h1-h6.
+              Allowed attributes: style, class, src, href, width, height, align,
+              color, bgcolor, alt, title. Everything else — scripts, iframes,
+              forms, onload/onclick, javascript: links — is stripped before the
+              HTML is stored.
             </p>
           </>
         ) : null}
@@ -1904,6 +2200,7 @@ export default function Editor() {
                   await resetTheme({});
                   setDraft(defaultSettings());
                   setCssText("");
+                  setHtmlText("");
                 }, "Reset to the classic default.");
               }
             }}
@@ -1944,6 +2241,9 @@ export default function Editor() {
           />
         </div>
         <div style={{ marginTop: 4, display: "flex", gap: 3, flexWrap: "wrap" }}>
+          <Btn small disabled={busy} onClick={saveDraft}>
+            Save as private draft
+          </Btn>
           <Btn small disabled={busy} onClick={publishLayout}>
             {themeParam && profile?.themeId === themeParam
               ? "Save & publish update"

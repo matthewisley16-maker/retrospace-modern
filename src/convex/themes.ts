@@ -13,10 +13,22 @@ import {
 import {
   buildThemeCss,
   normalizeSettings,
+  safeImageUrl,
   sanitizeScopedCss,
   type ThemeCategory,
   type ThemeSettings,
 } from "./lib/themeCore";
+
+/** Keeps only safe https image references, for credit + reuse. */
+function cleanImageRefs(raw: string[] | undefined): string[] {
+  const out: string[] = [];
+  for (const value of raw ?? []) {
+    const url = safeImageUrl(value);
+    if (url && !out.includes(url)) out.push(url);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
 import { publicCard } from "./profiles";
 import { THEME_CATEGORIES } from "./lib/themeCore";
 
@@ -273,6 +285,7 @@ export const create = mutation({
     settings: v.optional(v.any()),
     publish: v.optional(v.boolean()),
     remixOf: v.optional(v.id("themes")),
+    imageRefs: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
@@ -310,6 +323,7 @@ export const create = mutation({
       remixOf: args.remixOf,
       remixOfName,
       remixOfCreator,
+      imageRefs: cleanImageRefs(args.imageRefs),
       version: 1,
       isDemo: false,
       createdAt: now,
@@ -338,6 +352,7 @@ export const update = mutation({
     customCss: v.optional(v.string()),
     publish: v.optional(v.boolean()),
     note: v.optional(v.string()),
+    imageRefs: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
@@ -365,6 +380,10 @@ export const update = mutation({
       settings,
       css,
       published: args.publish ?? theme.published,
+      imageRefs:
+        args.imageRefs !== undefined
+          ? cleanImageRefs(args.imageRefs)
+          : theme.imageRefs,
       version,
       updatedAt: now,
     });
@@ -419,6 +438,7 @@ export const duplicate = mutation({
       remixOf: theme._id,
       remixOfName: theme.name,
       remixOfCreator: creator?.handle,
+      imageRefs: theme.imageRefs,
       version: 1,
       isDemo: false,
       createdAt: now,
@@ -451,13 +471,20 @@ export const useTheme = mutation({
       themeCss: css,
       lastActiveAt: Date.now(),
     });
-    await ctx.db.patch(themeId, { installCount: theme.installCount + 1 });
-    await ctx.db.insert("themeInstalls", {
-      themeId,
-      profileId: me._id,
-      copiedThemeId: themeId,
-      createdAt: Date.now(),
-    });
+    // one install per member per layout — re-applying never inflates the count
+    const installs = await ctx.db
+      .query("themeInstalls")
+      .withIndex("by_theme", (q) => q.eq("themeId", themeId))
+      .collect();
+    if (!installs.some((row) => row.profileId === me._id)) {
+      await ctx.db.insert("themeInstalls", {
+        themeId,
+        profileId: me._id,
+        copiedThemeId: themeId,
+        createdAt: Date.now(),
+      });
+      await ctx.db.patch(themeId, { installCount: theme.installCount + 1 });
+    }
     if (theme.ownerProfileId !== me._id) {
       await notify(ctx, {
         profileId: theme.ownerProfileId,

@@ -68,7 +68,7 @@ export default function Browse() {
               <div className="retro-box-title">
                 <span>{sceneLabel(member.scene)}</span>
                 <span style={{ fontWeight: "normal", fontSize: 10 }}>
-                  {member.isDemo ? "founding member" : "member"}
+                  member
                 </span>
               </div>
               <div className="retro-box-body">
