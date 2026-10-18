@@ -5,6 +5,11 @@ import {
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
 import { initialsOf, sceneLabel, timeAgo } from "@/lib/format";
+import {
+  sameTextTarget,
+  textLabel,
+  type TextTarget,
+} from "@/lib/editableText";
 import { MusicPlayer, type Track } from "@/components/MusicPlayer";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -83,6 +88,8 @@ export function ProfileBoard({
   slots,
   onSelectPart,
   selectedPart,
+  onEditText,
+  editingText,
 }: {
   profile: BoardProfile;
   settings: ThemeSettings;
@@ -95,8 +102,47 @@ export function ProfileBoard({
   slots?: Partial<Record<SectionKey | "contactBox", ReactNode>>;
   onSelectPart?: (part: string) => void;
   selectedPart?: string | null;
+  /** editor only: clicking a piece of text edits it in place */
+  onEditText?: (target: TextTarget) => void;
+  editingText?: TextTarget | null;
 }) {
   const selectable = Boolean(onSelectPart);
+
+  /**
+   * Click-to-edit text. Renders a plain span for visitors (no handler, no
+   * outline, no cursor) and a labelled, focusable one inside the editor.
+   */
+  function textSpan(
+    target: TextTarget,
+    children: React.ReactNode,
+    className?: string,
+  ) {
+    if (!onEditText) return <span className={className}>{children}</span>;
+    const active = sameTextTarget(editingText, target);
+    return (
+      <span
+        className={`ms-editable ${className ?? ""}${active ? " ms-editing" : ""}`.trim()}
+        data-ms-edit={textLabel(target)}
+        title={`Click to edit ${textLabel(target).toLowerCase()}`}
+        role="button"
+        tabIndex={0}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onEditText(target);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            event.stopPropagation();
+            onEditText(target);
+          }
+        }}
+      >
+        {children}
+      </span>
+    );
+  }
 
   const part = (name: string) => ({
     "data-ms-part": name,
@@ -122,9 +168,19 @@ export function ProfileBoard({
   function defaultSection(key: SectionKey): ReactNode {
     switch (key) {
       case "aboutMe":
-        return <MultiLine text={profile.bio} />;
+        return (
+          textSpan(
+            { kind: "profile", field: "bio" },
+            <MultiLine text={profile.bio} />,
+          )
+        );
       case "whoIdLikeToMeet":
-        return <MultiLine text={profile.whoIdLikeToMeet} />;
+        return (
+          textSpan(
+            { kind: "profile", field: "whoIdLikeToMeet" },
+            <MultiLine text={profile.whoIdLikeToMeet} />,
+          )
+        );
       case "details":
         return (
           <table className="ms-contact">
@@ -133,7 +189,10 @@ export function ProfileBoard({
                 <th>Mood</th>
                 <td>
                   {profile.moodEmoticon ? `${profile.moodEmoticon} ` : ""}
-                  {profile.headline}
+                  {textSpan(
+                    { kind: "profile", field: "headline" },
+                    profile.headline,
+                  )}
                 </td>
               </tr>
               <tr>
@@ -160,17 +219,47 @@ export function ProfileBoard({
           </table>
         );
       case "interests":
-        return <MultiLine text={profile.interests} />;
+        return (
+          textSpan(
+            { kind: "profile", field: "interests" },
+            <MultiLine text={profile.interests} />,
+          )
+        );
       case "music":
-        return <MultiLine text={profile.favoriteMusic} />;
+        return (
+          textSpan(
+            { kind: "profile", field: "favoriteMusic" },
+            <MultiLine text={profile.favoriteMusic} />,
+          )
+        );
       case "movies":
-        return <MultiLine text={profile.favoriteMovies} />;
+        return (
+          textSpan(
+            { kind: "profile", field: "favoriteMovies" },
+            <MultiLine text={profile.favoriteMovies} />,
+          )
+        );
       case "tv":
-        return <MultiLine text={profile.favoriteTv} />;
+        return (
+          textSpan(
+            { kind: "profile", field: "favoriteTv" },
+            <MultiLine text={profile.favoriteTv} />,
+          )
+        );
       case "books":
-        return <MultiLine text={profile.favoriteBooks} />;
+        return (
+          textSpan(
+            { kind: "profile", field: "favoriteBooks" },
+            <MultiLine text={profile.favoriteBooks} />,
+          )
+        );
       case "heroes":
-        return <MultiLine text={profile.heroes} />;
+        return (
+          textSpan(
+            { kind: "profile", field: "heroes" },
+            <MultiLine text={profile.heroes} />,
+          )
+        );
       case "top8":
         return top8.length ? (
           <div className="ms-top8">
@@ -372,7 +461,7 @@ export function ProfileBoard({
                 settings.effects.glitterText ? "ms-glitter" : ""
               }`}
             >
-              {bannerTitle}
+              {textSpan({ kind: "layout", field: "banner.title" }, bannerTitle)}
             </div>
           </div>
 
@@ -391,14 +480,17 @@ export function ProfileBoard({
                 className="ms-heading"
                 style={{ fontSize: 16, fontWeight: "bold" }}
               >
-                {profile.displayName}
+                {textSpan(
+                  { kind: "profile", field: "displayName" },
+                  profile.displayName,
+                )}
                 <span style={{ fontSize: 10, fontWeight: "normal" }}>
                   {" "}
                   · @{profile.handle}
                 </span>
               </span>
               <span className="ms-muted" style={{ fontSize: 10 }}>
-                {profile.headline}
+                {textSpan({ kind: "profile", field: "headline" }, profile.headline)}
               </span>
             </div>
 
@@ -438,10 +530,11 @@ export function ProfileBoard({
             {customHtml ? (
               <div className="ms-box">
                 <div className="ms-box-header">My own HTML</div>
-                <div
-                  className="ms-box-body ms-custom-html"
-                  dangerouslySetInnerHTML={{ __html: customHtml }}
-                />
+                {textSpan(
+                  { kind: "layout", field: "customHtml" },
+                  <span dangerouslySetInnerHTML={{ __html: customHtml }} />,
+                  "ms-box-body ms-custom-html",
+                )}
               </div>
             ) : null}
           </div>

@@ -30,6 +30,13 @@ import {
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
 import { ValueSlider as Slider } from "@/components/ValueSlider";
+import {
+  textLabel,
+  textMeta,
+  textPanel,
+  type ProfilePatch,
+  type TextTarget,
+} from "@/lib/editableText";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
 import { audioFileProblem, imageFileProblem, uploadToStorage } from "@/lib/upload";
@@ -253,6 +260,7 @@ export default function Editor() {
     api.themes.byId,
     themeParam ? { themeId: themeParam as Id<"themes"> } : "skip",
   );
+  const updateProfile = useMutation(api.profiles.update);
   const saveTheme = useMutation(api.profiles.saveTheme);
   const resetTheme = useMutation(api.profiles.resetTheme);
   const createTheme = useMutation(api.themes.create);
@@ -289,6 +297,15 @@ export default function Editor() {
   const editMode: Mode = PANELS.find((entry) => entry.id === panel)?.mode ?? "easy";
   const modeInfo = MODES.find((entry) => entry.id === editMode) ?? MODES[0];
   const [selected, setSelected] = useState<string | null>(null);
+  // click-to-edit text: what the member clicked, the value being typed and the
+  // saved value we would restore if they cancel
+  const [textEdit, setTextEdit] = useState<{
+    target: TextTarget;
+    value: string;
+    originalSettings: ThemeSettings;
+    saving: boolean;
+    error: string | null;
+  } | null>(null);
   const [cssText, setCssText] = useState("");
   const [htmlText, setHtmlText] = useState("");
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -449,6 +466,11 @@ export default function Editor() {
     scene: profile?.scene ?? "emo",
   };
 
+  // typing in a profile text field shows up in the preview before it is saved
+  if (textEdit?.target.kind === "profile") {
+    (sample as unknown as Record<string, unknown>)[textEdit.target.field] = textEdit.value;
+  }
+
   const top8 = (friends?.top8 ?? []).map((row) => ({
     name: row.profile.displayName,
     handle: row.profile.handle,
@@ -491,6 +513,84 @@ export default function Editor() {
     }
     if ((SECTION_KEYS as readonly string[]).includes(part)) {
       setPanel("layout");
+    }
+  }
+
+  /* --------------------- click-to-edit text in the preview --------------------- */
+
+  function currentText(target: TextTarget): string {
+    if (target.kind === "profile") {
+      const row = profile as unknown as Record<string, unknown> | undefined;
+      return String(row?.[target.field] ?? "");
+    }
+    return target.field === "banner.title" ? draft.banner.title : draft.customHtml;
+  }
+
+  function openTextEdit(target: TextTarget) {
+    setError(null);
+    setOk(null);
+    setSelected(null);
+    setHistory((current) => [...current.slice(-40), draft]);
+    setFuture([]);
+    setTextEdit({
+      target,
+      value: currentText(target),
+      originalSettings: draft,
+      saving: false,
+      error: null,
+    });
+  }
+
+  function changeText(value: string) {
+    const edit = textEdit;
+    setTextEdit((current) => (current ? { ...current, value, error: null } : current));
+    if (!edit || edit.target.kind !== "layout") return;
+    const field = edit.target.field;
+    // layout text is part of the theme, so the preview follows every keystroke
+    setDraft((current) =>
+      normalizeSettings(
+        field === "banner.title"
+          ? { ...current, banner: { ...current.banner, title: value } }
+          : { ...current, customHtml: value },
+      ),
+    );
+  }
+
+  function cancelTextEdit() {
+    if (textEdit?.target.kind === "layout") setDraft(textEdit.originalSettings);
+    setTextEdit(null);
+  }
+
+  async function saveTextEdit() {
+    const edit = textEdit;
+    if (!edit) return;
+    setTextEdit({ ...edit, saving: true, error: null });
+    try {
+      if (edit.target.kind === "profile") {
+        const patch = { [edit.target.field]: edit.value } as ProfilePatch;
+        await updateProfile(patch);
+      } else {
+        // one authoritative store for layout text: the profile's theme settings
+        const next =
+          edit.target.field === "banner.title"
+            ? { ...draft, banner: { ...draft.banner, title: edit.value } }
+            : { ...draft, customHtml: edit.value };
+        await saveTheme({ settings: next, customCss: cssText });
+        setSavedAt(Date.now());
+      }
+      setTextEdit(null);
+      setOk(`${textLabel(edit.target)} saved — visitors see it too.`);
+    } catch (err) {
+      setTextEdit((current) =>
+        current
+          ? {
+              ...current,
+              saving: false,
+              error:
+                err instanceof Error ? err.message : "That text could not be saved.",
+            }
+          : current,
+      );
     }
   }
 
@@ -939,6 +1039,93 @@ export default function Editor() {
           </Btn>
         </span>
       </div>
+      {textEdit
+        ? (() => {
+            const meta = textMeta(textEdit.target);
+            return (
+              <div
+                className="editor-textedit"
+                role="dialog"
+                aria-label={`Edit ${textLabel(textEdit.target)}`}
+              >
+                <div className="editor-textedit-head">
+                  <b>{textLabel(textEdit.target)}</b>
+                  <span className="retro-meta">
+                    {textEdit.value.length}/{meta.max}
+                    {meta.multiline ? " · shift+enter for a new line" : ""}
+                  </span>
+                  <span style={{ marginLeft: "auto", display: "flex", gap: 3 }}>
+                    <Btn small onClick={cancelTextEdit} disabled={textEdit.saving}>
+                      cancel
+                    </Btn>
+                    <Btn
+                      small
+                      variant="primary"
+                      onClick={() => void saveTextEdit()}
+                      disabled={textEdit.saving}
+                    >
+                      {textEdit.saving ? "saving…" : "save"}
+                    </Btn>
+                  </span>
+                </div>
+                {meta.multiline ? (
+                  <textarea
+                    className="editor-textedit-input"
+                    value={textEdit.value}
+                    maxLength={meta.max}
+                    rows={4}
+                    autoFocus
+                    onChange={(event) => changeText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        cancelTextEdit();
+                      }
+                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                        event.preventDefault();
+                        void saveTextEdit();
+                      }
+                    }}
+                  />
+                ) : (
+                  <input
+                    className="editor-textedit-input"
+                    value={textEdit.value}
+                    maxLength={meta.max}
+                    autoFocus
+                    onChange={(event) => changeText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        cancelTextEdit();
+                      }
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void saveTextEdit();
+                      }
+                    }}
+                  />
+                )}
+                <div className="editor-textedit-foot">
+                  <span className="retro-meta">
+                    the preview updates as you type · saved to your profile, so
+                    visitors see it too
+                  </span>
+                  <button
+                    type="button"
+                    className="retro-linkish"
+                    onClick={() => setPanel(textPanel(textEdit.target))}
+                  >
+                    more text styling
+                  </button>
+                </div>
+                {textEdit.error ? (
+                  <div className="editor-textedit-error">{textEdit.error}</div>
+                ) : null}
+              </div>
+            );
+          })()
+        : null}
       {selectedInfo || selectedSection ? (
         <div className="editor-selected">
           {selectedInfo ? (
@@ -972,6 +1159,8 @@ export default function Editor() {
           friendsCount={friends?.total ?? 0}
           onSelectPart={selectPart}
           selectedPart={selected}
+          onEditText={openTextEdit}
+          editingText={textEdit?.target ?? null}
         />
       </div>
       <div className="retro-meta" style={{ marginTop: 4 }}>

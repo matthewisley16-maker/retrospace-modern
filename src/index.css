@@ -940,6 +940,68 @@
     max-height: 780px;
     overflow: auto;
   }
+  /* click-to-edit text — scoped to the editor, never shown on a live profile */
+  .editor-preview .ms-editable {
+    border-radius: 2px;
+    cursor: text;
+    transition: background 120ms ease, outline-color 120ms ease;
+  }
+  .editor-preview .ms-editable:hover {
+    outline: 1px dashed #ff2f9a;
+    outline-offset: 2px;
+    background: rgba(255, 47, 154, 0.08);
+  }
+  .editor-preview .ms-editable.ms-editing {
+    outline: 2px solid #ff2f9a;
+    outline-offset: 2px;
+    background: rgba(255, 47, 154, 0.12);
+  }
+  .editor-preview .ms-editable:focus-visible {
+    outline: 2px solid #003366;
+    outline-offset: 2px;
+  }
+  .ms-custom-html {
+    display: block;
+  }
+  .editor-textedit {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    margin-bottom: 6px;
+    padding: 6px;
+    border: 1px solid #ff2f9a;
+    background: #fff6fb;
+  }
+  .editor-textedit-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .editor-textedit-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px;
+    border: 1px solid #6699cc;
+    background: #ffffff;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 11px;
+  }
+  .editor-textedit-foot {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 3px;
+  }
+  .editor-textedit-error {
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: bold;
+    color: #a30000;
+  }
   .editor-publish {
     background: #ffffff;
     border: 1px solid #6699cc;
