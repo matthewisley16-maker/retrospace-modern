@@ -2,6 +2,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ProfileBoard } from "@/components/ProfileBoard";
 import type { Track } from "@/components/MusicPlayer";
+import { profileTracks } from "@/lib/profileSong";
 import { TextEditBar } from "@/components/TextEditBar";
 import { Btn, BtnLink, Field, Notice, Select, TextInput } from "@/components/retro";
 import {
@@ -292,18 +293,8 @@ export function ThemeStudio() {
 
   const css = buildThemeCss(current, current.advancedCss);
 
-  const tracks: Track[] = profile?.profileSong?.url
-    ? [
-        {
-          title: profile.profileSong.title,
-          artist: profile.profileSong.artist,
-          album: profile.profileSong.album,
-          year: profile.profileSong.year,
-          url: profile.profileSong.url,
-          artworkUrl: profile.profileSong.artworkUrl,
-        },
-      ]
-    : [];
+  // the studio preview and the published page share one rule for the song
+  const tracks: Track[] = profileTracks(profile?.profileSong);
   const top8 = (friendsData?.top8 ?? []).map((row) => ({
     name: row.profile.displayName,
     handle: row.profile.handle,

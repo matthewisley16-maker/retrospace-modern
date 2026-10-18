@@ -12,6 +12,7 @@ import {
   TextArea,
 } from "@/components/retro";
 import type { Track } from "@/components/MusicPlayer";
+import { profileTracks } from "@/lib/profileSong";
 import { formatMonthYear, timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
@@ -135,19 +136,9 @@ export default function Profile() {
   }));
   const friends = friendsData?.friends ?? [];
   // the profile page plays exactly the song the member chose; the rest of the
-  // library stays on the music page
-  const tracks: Track[] = profile.profileSong?.url
-    ? [
-        {
-          title: profile.profileSong.title,
-          artist: profile.profileSong.artist,
-          album: profile.profileSong.album,
-          year: profile.profileSong.year,
-          url: profile.profileSong.url,
-          artworkUrl: profile.profileSong.artworkUrl,
-        },
-      ]
-    : [];
+  // library stays on the music page. A selected song is shown even when its
+  // audio could not be resolved, so the player can say why instead of vanishing.
+  const tracks: Track[] = profileTracks(profile.profileSong);
 
   const canComment =
     isOwner ||

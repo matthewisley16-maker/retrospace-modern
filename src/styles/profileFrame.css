@@ -60,6 +60,114 @@
 .ms-box-body {
   padding: 6px;
 }
+
+/* ---- member-written HTML and prose -----------------------------------
+   A member's bio, interests and custom box may contain the supported HTML.
+   These rules give those elements the member's own type scale instead of the
+   site chrome's, so a heading inside a profile reads as a heading there. */
+.ms-rich-text {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ms-custom-html {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ms-rich-text > :first-child,
+.ms-custom-html > :first-child {
+  margin-top: 0;
+}
+.ms-rich-text > :last-child,
+.ms-custom-html > :last-child {
+  margin-bottom: 0;
+}
+.ms-rich-text p,
+.ms-custom-html p {
+  margin: 0 0 6px;
+}
+.ms-rich-text h1,
+.ms-rich-text h2,
+.ms-rich-text h3,
+.ms-rich-text h4,
+.ms-rich-text h5,
+.ms-rich-text h6,
+.ms-custom-html h1,
+.ms-custom-html h2,
+.ms-custom-html h3,
+.ms-custom-html h4,
+.ms-custom-html h5,
+.ms-custom-html h6 {
+  margin: 8px 0 4px;
+  line-height: 1.2;
+  font-weight: bold;
+  /* the member's own colours and typeface: the website's global theme must
+     never reach inside a profile's headings */
+  color: inherit;
+  font-family: inherit;
+}
+.ms-rich-text h1,
+.ms-custom-html h1 {
+  font-size: 19px;
+}
+.ms-rich-text h2,
+.ms-custom-html h2 {
+  font-size: 16px;
+}
+.ms-rich-text h3,
+.ms-custom-html h3 {
+  font-size: 14px;
+}
+.ms-rich-text h4,
+.ms-rich-text h5,
+.ms-rich-text h6,
+.ms-custom-html h4,
+.ms-custom-html h5,
+.ms-custom-html h6 {
+  font-size: 12px;
+}
+.ms-rich-text ul,
+.ms-rich-text ol,
+.ms-custom-html ul,
+.ms-custom-html ol {
+  margin: 4px 0 6px 18px;
+  padding: 0;
+}
+.ms-rich-text li,
+.ms-custom-html li {
+  margin-bottom: 2px;
+}
+.ms-rich-text blockquote,
+.ms-custom-html blockquote {
+  margin: 4px 0 6px 8px;
+  padding-left: 7px;
+  border-left: 3px solid currentColor;
+  opacity: 0.9;
+}
+/* pictures in member content stay inside the page, cropped to their own box */
+.ms-rich-text img,
+.ms-custom-html img {
+  max-width: 100%;
+  height: auto;
+}
+.ms-rich-text table,
+.ms-custom-html table {
+  border-collapse: collapse;
+  max-width: 100%;
+}
+.ms-rich-text hr,
+.ms-custom-html hr {
+  border: none;
+  border-top: 1px solid currentColor;
+  opacity: 0.5;
+  margin: 6px 0;
+}
+.ms-rich-text pre,
+.ms-custom-html pre {
+  margin: 4px 0;
+  padding: 4px;
+  overflow-x: auto;
+  background: rgba(128, 128, 128, 0.14);
+}
 .ms-profile-table {
   border-collapse: collapse;
 }

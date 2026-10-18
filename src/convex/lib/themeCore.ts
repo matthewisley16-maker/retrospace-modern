@@ -1418,6 +1418,14 @@ function sanitizeAttributes(raw: string): string {
     out.push(`${name}="${clean.replace(/"/g, "&quot;")}"`);
     count += 1;
   }
+  // a new tab opened from member HTML must not be able to reach back into the
+  // app through window.opener
+  if (
+    out.some((attr) => attr.startsWith("target=")) &&
+    !out.some((attr) => attr.startsWith("rel="))
+  ) {
+    out.push('rel="noopener noreferrer nofollow"');
+  }
   return out.length ? ` ${out.join(" ")}` : "";
 }
 
@@ -1457,6 +1465,38 @@ export function sanitizeCustomHtml(input: unknown): string {
   }
   out += escapeText(source.slice(last));
   return out.trim().slice(0, 12000);
+}
+
+/**
+ * Does this profile text contain markup we can actually render?
+ *
+ * Only tags from the allowed set count, so someone typing "i <3 this" keeps a
+ * plain-text paragraph instead of being treated as HTML.
+ */
+export function hasHtmlMarkup(input: unknown): boolean {
+  if (typeof input !== "string") return false;
+  const tagRe = /<\s*\/?\s*([a-zA-Z][a-zA-Z0-9]*)/g;
+  let match: RegExpExecArray | null;
+  while ((match = tagRe.exec(input))) {
+    if (HTML_ALLOWED_TAGS.has(match[1].toLowerCase())) return true;
+  }
+  return false;
+}
+
+/**
+ * Member-written profile prose (bio, interests, favourites…).
+ *
+ * The same renderer feeds the published page, the editor preview and the
+ * sandboxed theme preview: text without markup is returned untouched (line
+ * breaks and all), and text with markup is scrubbed with the profile HTML
+ * sanitizer so headings, lists, links and pictures show as design instead of
+ * literal code. Typed line breaks are kept as <br /> around the markup.
+ */
+export function sanitizeProfileText(input: unknown): string {
+  if (typeof input !== "string" || !input.trim()) return "";
+  if (!hasHtmlMarkup(input)) return input;
+  const withBreaks = input.replace(/\r\n/g, "\n").replace(/\n/g, "<br />");
+  return sanitizeCustomHtml(withBreaks);
 }
 
 export function buildThemeCss(

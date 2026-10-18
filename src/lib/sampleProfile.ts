@@ -1,6 +1,8 @@
 import {
   SECTION_KEYS,
+  hasHtmlMarkup,
   sanitizeCustomHtml,
+  sanitizeProfileText,
   defaultSettings,
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
@@ -90,6 +92,17 @@ function lines(value: unknown): string {
   return escapeHtml(value).replace(/\n/g, "<br />");
 }
 
+/**
+ * Profile prose in a preview: plain text keeps its line breaks, and text that
+ * contains supported HTML is scrubbed and painted as real markup — the very
+ * same rule the published page uses through <RichText>.
+ */
+function richText(value: unknown): string {
+  const text = typeof value === "string" ? value : "";
+  if (!hasHtmlMarkup(text)) return lines(text);
+  return `<div class="ms-rich-text">${sanitizeProfileText(text)}</div>`;
+}
+
 /** Only real colour syntax reaches the SVG, so a strange value cannot break out. */
 function safePaint(value: unknown, fallback: string): string {
   if (typeof value === "string") {
@@ -155,9 +168,18 @@ function avatarTile(name: string, url: string, size: number) {
   return `<div class="ms-top8-fallback" style="width:${size}px;height:${size}px">${escapeHtml(initials)}</div>`;
 }
 
+/**
+ * A panel of the sample profile.
+ *
+ * `title` is markup, not text: every caller passes the heading span it wants
+ * (escaping any member text itself first). Escaping it here as well was what
+ * turned every preview heading into visible code — "<span class="ms-heading">
+ * About me</span>" printed literally on the page, and with it every theme
+ * preview in the editor, the gallery and the home page cards.
+ */
 function box(title: string, body: string, part: string, hot?: string) {
   return `<div class="ms-box" data-ms-part="${part}">
-    <div class="ms-box-header" data-ms-part="header">${escapeHtml(title)}${
+    <div class="ms-box-header" data-ms-part="header">${title}${
       hot ? `<span style="font-weight:normal;font-size:10px">${escapeHtml(hot)}</span>` : ""
     }</div>
     <div class="ms-box-body">${body}</div>
@@ -174,13 +196,17 @@ function sectionHtml(
     case "aboutMe":
       return box(
         `<span class="${heading}">About me</span>`,
-        `<div class="ms-quote">${lines(data.bio)}</div>`,
+        hasHtmlMarkup(data.bio)
+          ? richText(data.bio)
+          : `<div class="ms-quote">${lines(data.bio)}</div>`,
         "aboutMe",
       );
     case "whoIdLikeToMeet":
       return box(
         `<span class="${heading}">Who I'd like to meet</span>`,
-        `<div class="ms-quote">${lines(data.whoIdLikeToMeet)}</div>`,
+        hasHtmlMarkup(data.whoIdLikeToMeet)
+          ? richText(data.whoIdLikeToMeet)
+          : `<div class="ms-quote">${lines(data.whoIdLikeToMeet)}</div>`,
         "whoIdLikeToMeet",
       );
     case "details":
@@ -196,17 +222,21 @@ function sectionHtml(
         "details",
       );
     case "interests":
-      return box(`<span class="${heading}">General interests</span>`, lines(data.interests), "interests");
+      return box(
+        `<span class="${heading}">General interests</span>`,
+        richText(data.interests),
+        "interests",
+      );
     case "music":
-      return box(`<span class="${heading}">Music</span>`, lines(data.favoriteMusic), "music");
+      return box(`<span class="${heading}">Music</span>`, richText(data.favoriteMusic), "music");
     case "movies":
-      return box(`<span class="${heading}">Movies</span>`, lines(data.favoriteMovies), "movies");
+      return box(`<span class="${heading}">Movies</span>`, richText(data.favoriteMovies), "movies");
     case "tv":
-      return box(`<span class="${heading}">Television</span>`, lines(data.favoriteTv), "tv");
+      return box(`<span class="${heading}">Television</span>`, richText(data.favoriteTv), "tv");
     case "books":
-      return box(`<span class="${heading}">Books</span>`, lines(data.favoriteBooks), "books");
+      return box(`<span class="${heading}">Books</span>`, richText(data.favoriteBooks), "books");
     case "heroes":
-      return box(`<span class="${heading}">Heroes</span>`, lines(data.heroes), "heroes");
+      return box(`<span class="${heading}">Heroes</span>`, richText(data.heroes), "heroes");
     case "top8":
       return box(
         `<span class="${heading}">Top 8 friends</span>`,

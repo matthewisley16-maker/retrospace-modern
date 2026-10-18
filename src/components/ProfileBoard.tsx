@@ -11,6 +11,7 @@ import {
   type TextTarget,
 } from "@/lib/editableText";
 import { MusicPlayer, type Track } from "@/components/MusicPlayer";
+import { RichText } from "@/components/RichText";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -63,17 +64,32 @@ const SECTION_TITLES: Record<SectionKey, string> = {
   blog: "Blog",
 };
 
-function MultiLine({ text }: { text?: string }) {
-  if (!text) return <span className="ms-muted">Not filled in yet.</span>;
+/**
+ * The member's own picture, with the initials fallback only when there is no
+ * picture or the file genuinely cannot be loaded. Keyed by URL at the call
+ * site, so a new upload never keeps a previous failure.
+ */
+function ProfilePicture({ url, name }: { url?: string; name: string }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const broken = Boolean(url) && failedUrl === url;
+  if (!url || broken) {
+    return (
+      <div
+        className="ms-pic-fallback"
+        style={{ width: "100%", aspectRatio: "1 / 1", fontSize: 46 }}
+      >
+        {initialsOf(name)}
+      </div>
+    );
+  }
   return (
-    <>
-      {text.split("\n").map((line, index) => (
-        <span key={index}>
-          {line || "\u00a0"}
-          <br />
-        </span>
-      ))}
-    </>
+    <img
+      src={url}
+      alt={name}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailedUrl(url)}
+    />
   );
 }
 
@@ -127,11 +143,16 @@ export function ProfileBoard({
     target: TextTarget,
     children: React.ReactNode,
     className?: string,
+    as: "span" | "div" = "span",
   ) {
-    if (!onEditText) return <span className={className}>{children}</span>;
+    if (!onEditText) {
+      const Tag = as;
+      return <Tag className={className}>{children}</Tag>;
+    }
     const active = sameTextTarget(editingText, target);
+    const Tag = as;
     return (
-      <span
+      <Tag
         className={`ms-editable ${className ?? ""}${active ? " ms-editing" : ""}`.trim()}
         data-ms-edit={textLabel(target)}
         title={`Click to edit ${textLabel(target).toLowerCase()}`}
@@ -151,7 +172,7 @@ export function ProfileBoard({
         }}
       >
         {children}
-      </span>
+      </Tag>
     );
   }
 
@@ -192,14 +213,14 @@ export function ProfileBoard({
         return (
           textSpan(
             { kind: "profile", field: "bio" },
-            <MultiLine text={profile.bio} />,
+            <RichText text={profile.bio} />,
           )
         );
       case "whoIdLikeToMeet":
         return (
           textSpan(
             { kind: "profile", field: "whoIdLikeToMeet" },
-            <MultiLine text={profile.whoIdLikeToMeet} />,
+            <RichText text={profile.whoIdLikeToMeet} />,
           )
         );
       case "details":
@@ -266,42 +287,42 @@ export function ProfileBoard({
         return (
           textSpan(
             { kind: "profile", field: "interests" },
-            <MultiLine text={profile.interests} />,
+            <RichText text={profile.interests} />,
           )
         );
       case "music":
         return (
           textSpan(
             { kind: "profile", field: "favoriteMusic" },
-            <MultiLine text={profile.favoriteMusic} />,
+            <RichText text={profile.favoriteMusic} />,
           )
         );
       case "movies":
         return (
           textSpan(
             { kind: "profile", field: "favoriteMovies" },
-            <MultiLine text={profile.favoriteMovies} />,
+            <RichText text={profile.favoriteMovies} />,
           )
         );
       case "tv":
         return (
           textSpan(
             { kind: "profile", field: "favoriteTv" },
-            <MultiLine text={profile.favoriteTv} />,
+            <RichText text={profile.favoriteTv} />,
           )
         );
       case "books":
         return (
           textSpan(
             { kind: "profile", field: "favoriteBooks" },
-            <MultiLine text={profile.favoriteBooks} />,
+            <RichText text={profile.favoriteBooks} />,
           )
         );
       case "heroes":
         return (
           textSpan(
             { kind: "profile", field: "heroes" },
-            <MultiLine text={profile.heroes} />,
+            <RichText text={profile.heroes} />,
           )
         );
       case "top8":
@@ -440,16 +461,11 @@ export function ProfileBoard({
 
   const picture = (
     <div className={`ms-pic ${cls("profilePic") ?? ""}`} {...part("profilePic")}>
-      {profile.avatarUrl ? (
-        <img src={profile.avatarUrl} alt={profile.displayName} />
-      ) : (
-        <div
-          className="ms-pic-fallback"
-          style={{ width: "100%", aspectRatio: "1 / 1", fontSize: 46 }}
-        >
-          {initialsOf(profile.displayName)}
-        </div>
-      )}
+      <ProfilePicture
+        key={profile.avatarUrl ?? "no-picture"}
+        url={profile.avatarUrl}
+        name={profile.displayName}
+      />
     </div>
   );
 
@@ -649,10 +665,12 @@ export function ProfileBoard({
             {customHtml ? (
               <div className="ms-box">
                 <div className="ms-box-header">My own HTML</div>
+                {/* a div, not a span: member HTML is allowed to contain blocks */}
                 {textSpan(
                   { kind: "layout", field: "customHtml" },
                   <span dangerouslySetInnerHTML={{ __html: customHtml }} />,
                   "ms-box-body ms-custom-html",
+                  "div",
                 )}
               </div>
             ) : null}

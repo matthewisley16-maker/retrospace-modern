@@ -53,11 +53,17 @@ export function MusicPlayer({
   // no effect needed, and it still obeys the browser's autoplay policy
   const pendingPlay = useRef(false);
 
-  const usable = tracks.filter((track) => Boolean(track.url));
+  // A selected song is always shown — including one whose audio file cannot be
+  // resolved, which then explains itself instead of the player disappearing.
+  const list = tracks;
   // if the playlist shrinks, fall back to a valid index instead of an effect
-  const activeIndex = Math.min(index, Math.max(0, usable.length - 1));
-  const track = usable[activeIndex] ?? null;
-  const hasTrack = usable.length > 0;
+  const activeIndex = Math.min(index, Math.max(0, list.length - 1));
+  const track = list[activeIndex] ?? null;
+  const hasTrack = list.length > 0;
+  const playable = Boolean(track?.url);
+  const unplayableNote = track && !playable
+    ? "No audio file is attached to this song yet — add one from your music page."
+    : null;
 
   useEffect(() => {
     const element = audio.current;
@@ -68,7 +74,7 @@ export function MusicPlayer({
   // error the visitor caused, so it shows a calm hint instead of a warning
   useEffect(() => {
     if (!autoPlay || autoTried.current || !hasTrack) return;
-    if (skin === "hidden") return;
+    if (skin === "hidden" || !track?.url) return;
     autoTried.current = true;
     const element = audio.current;
     if (!element) return;
@@ -142,7 +148,7 @@ export function MusicPlayer({
   };
   const colors = palette[skin] ?? palette.classic;
 
-  if (skin === "hidden" || usable.length === 0) return null;
+  if (skin === "hidden" || list.length === 0) return null;
 
   return (
     <div
@@ -250,9 +256,8 @@ export function MusicPlayer({
               className="ms-player-seek"
               min={0}
               max={duration || 0}
-              step={0.1}
-              value={Math.min(progress, duration || 0)}
-              disabled={!duration}
+              step={0.1}                value={Math.min(progress, duration || 0)}
+              disabled={!duration || !playable}
               onChange={(event) => {
                 const element = audio.current;
                 const next = Number(event.target.value);
@@ -284,10 +289,10 @@ export function MusicPlayer({
         </div>
       )}
 
-      {!bare && !compact && usable.length > 1 && (
+      {!bare && !compact && list.length > 1 && (
         <div style={{ marginTop: 5 }}>
           <div style={{ fontSize: 10, marginBottom: 2 }}>Playlist:</div>
-          {usable.map((entry, trackIndex) => (
+          {list.map((entry, trackIndex) => (
             <div
               key={`${entry.title}-${trackIndex}`}
               style={{
@@ -322,6 +327,7 @@ export function MusicPlayer({
         </div>
       )}
 
+      {unplayableNote ? <div className="ms-player-error">{unplayableNote}</div> : null}
       {error ? <div className="ms-player-error">{error}</div> : null}
       {autoBlocked && !playing && !error ? (
         <div className="ms-player-note">
@@ -333,7 +339,8 @@ export function MusicPlayer({
 
       <audio
         ref={audio}
-        src={track?.url}
+        // no url at all, rather than an empty one the browser would re-fetch
+        src={track?.url || undefined}
         preload="metadata"
         onPlay={() => {
           setPlaying(true);
@@ -342,7 +349,7 @@ export function MusicPlayer({
         onPause={() => setPlaying(false)}
         onEnded={() => {
           setPlaying(false);
-          if (activeIndex + 1 < usable.length) {
+          if (activeIndex + 1 < list.length) {
             pendingPlay.current = true;
             setProgress(0);
             setDuration(0);

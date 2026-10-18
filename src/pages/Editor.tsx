@@ -39,6 +39,7 @@ import {
 } from "@/lib/editableText";
 import { moveSection } from "@/lib/sectionOrder";
 import type { Track } from "@/components/MusicPlayer";
+import { profileTracks } from "@/lib/profileSong";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
 import { audioFileProblem, imageFileProblem, uploadToStorage } from "@/lib/upload";
@@ -479,19 +480,9 @@ export default function Editor() {
     avatarUrl: row.profile.avatarUrl,
   }));
 
-  // the preview shows the member's own uploaded song, exactly like the profile
-  const songTracks: Track[] = profile?.profileSong?.url
-    ? [
-        {
-          title: profile.profileSong.title,
-          artist: profile.profileSong.artist,
-          album: profile.profileSong.album,
-          year: profile.profileSong.year,
-          url: profile.profileSong.url,
-          artworkUrl: profile.profileSong.artworkUrl,
-        },
-      ]
-    : [];
+  // the preview shows the member's own uploaded song, exactly like the
+  // published page — same helper, so the two can never disagree
+  const songTracks: Track[] = profileTracks(profile?.profileSong);
 
   function apply(updater: (settings: ThemeSettings) => ThemeSettings) {
     const next = normalizeSettings(updater(draft));
@@ -1121,6 +1112,7 @@ export default function Editor() {
           tracks={songTracks}
           top8={top8}
           friendsCount={friends?.total ?? 0}
+          hidePlayer={profile?.profileSongHidden}
           onSelectPart={selectPart}
           selectedPart={selected}
           onEditText={openTextEdit}

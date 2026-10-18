@@ -17,11 +17,24 @@ import {
 import {
   buildThemeCss,
   defaultSettings,
+  hasHtmlMarkup,
   normalizeSettings,
   safeImageUrl,
+  sanitizeProfileText,
   sanitizeScopedCss,
   type ThemeSettings,
 } from "./lib/themeCore";
+
+/**
+ * Profile prose is stored the way the member typed it — but when it contains
+ * the supported HTML it is scrubbed here as well, so what the editor preview,
+ * the published page and the theme previews render is the same safe markup.
+ * Plain text is left completely alone.
+ */
+function cleanProse(value: string, max: number): string {
+  const text = clean(value, max);
+  return hasHtmlMarkup(text) ? sanitizeProfileText(text) : text;
+}
 import { resolvePlaylist, resolveProfileSong } from "./lib/music";
 import { removeBanner, saveBanner } from "./lib/profileAssets";
 import { SCENE_KEYS } from "../lib/scenes";
@@ -234,18 +247,20 @@ export const update = mutation({
     if (args.headline !== undefined) patch.headline = cleanLine(args.headline, 120);
     if (args.moodEmoticon !== undefined)
       patch.moodEmoticon = cleanLine(args.moodEmoticon, 4);
-    if (args.bio !== undefined) patch.bio = clean(args.bio, 2000);
+    if (args.bio !== undefined) patch.bio = cleanProse(args.bio, 2000);
     if (args.whoIdLikeToMeet !== undefined)
-      patch.whoIdLikeToMeet = clean(args.whoIdLikeToMeet, 1000);
-    if (args.interests !== undefined) patch.interests = clean(args.interests, 1000);
+      patch.whoIdLikeToMeet = cleanProse(args.whoIdLikeToMeet, 1000);
+    if (args.interests !== undefined)
+      patch.interests = cleanProse(args.interests, 1000);
     if (args.favoriteMusic !== undefined)
-      patch.favoriteMusic = clean(args.favoriteMusic, 1000);
+      patch.favoriteMusic = cleanProse(args.favoriteMusic, 1000);
     if (args.favoriteMovies !== undefined)
-      patch.favoriteMovies = clean(args.favoriteMovies, 1000);
-    if (args.favoriteTv !== undefined) patch.favoriteTv = clean(args.favoriteTv, 1000);
+      patch.favoriteMovies = cleanProse(args.favoriteMovies, 1000);
+    if (args.favoriteTv !== undefined)
+      patch.favoriteTv = cleanProse(args.favoriteTv, 1000);
     if (args.favoriteBooks !== undefined)
-      patch.favoriteBooks = clean(args.favoriteBooks, 1000);
-    if (args.heroes !== undefined) patch.heroes = clean(args.heroes, 1000);
+      patch.favoriteBooks = cleanProse(args.favoriteBooks, 1000);
+    if (args.heroes !== undefined) patch.heroes = cleanProse(args.heroes, 1000);
     if (args.gender !== undefined) patch.gender = cleanLine(args.gender, 20);
     if (args.age !== undefined) {
       const age = Math.round(Number(args.age));

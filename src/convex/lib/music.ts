@@ -112,24 +112,26 @@ export async function resolveProfileSong(
 
   if (song.trackId) {
     const track = findTrack(profile.playlist ?? [], song.trackId);
-    if (!track) return null;
-    const resolved = await resolveTrack(ctx, track);
-    return { ...resolved, trackId: resolved.id };
+    if (track) {
+      const resolved = await resolveTrack(ctx, track);
+      return { ...resolved, trackId: resolved.id };
+    }
+    // the library track was removed after the selection was saved. The member
+    // still chose this song, so the snapshot is kept: the player shows it, and
+    // says the audio is missing instead of quietly disappearing.
   }
 
-  // legacy selection written before track references existed
+  // the legacy/reference-less shape: whatever was saved with the selection
   const fresh = song.storageId
     ? (await ctx.storage.getUrl(song.storageId)) ?? ""
     : "";
-  const url = fresh || song.url || "";
-  if (!url) return null;
   return {
     trackId: undefined,
     title: song.title,
     artist: song.artist,
     album: song.album,
     year: song.year,
-    url,
+    url: fresh || song.url || "",
     storageId: song.storageId,
     artworkUrl: cleanArtworkUrl(song.artworkUrl),
   };

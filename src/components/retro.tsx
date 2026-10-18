@@ -1,6 +1,6 @@
 import { initialsOf } from "@/lib/format";
 import { Link } from "react-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 export function Box({
   title,
@@ -128,13 +128,21 @@ export function Avatar({
   size?: number;
   className?: string;
 }) {
+  // a picture that cannot be loaded falls back to initials, and a new url
+  // clears the failure by itself (the state remembers which url broke)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const broken = Boolean(url) && failedUrl === url;
   return (
     <span
       className={`retro-avatar ${className ?? ""}`}
       style={{ width: size, height: size, fontSize: Math.max(9, size * 0.34) }}
       title={name}
     >
-      {url ? <img src={url} alt={name} /> : initialsOf(name)}
+      {url && !broken ? (
+        <img src={url} alt={name} onError={() => setFailedUrl(url)} />
+      ) : (
+        initialsOf(name)
+      )}
     </span>
   );
 }
