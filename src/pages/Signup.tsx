@@ -1,5 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import { useSession } from "@/lib/session";
+import { useProfileSetup } from "@/lib/useProfileSetup";
 import { useSubmit } from "@/lib/useSubmit";
 import { useMutation } from "convex/react";
 import { Suspense, useState } from "react";
@@ -11,7 +12,7 @@ const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 
 function SignupInner() {
   const { signIn, isAuthenticated, profile } = useSession();
-  const ensure = useMutation(api.profiles.ensure);
+  const { createProfile, busy: setupBusy, error: setupError } = useProfileSetup();
   const updateProfile = useMutation(api.profiles.update);
   const navigate = useNavigate();
   const [step, setStep] = useState<"details" | "code">("details");
@@ -44,9 +45,13 @@ function SignupInner() {
     formData.set("code", code);
     const signedIn = await run(() => signIn("email-otp", formData));
     if (signedIn === undefined) return;
-    const created = await run(() =>
-      ensure({ username, displayName: displayName || username }),
-    );
+    // `signIn` only stores the tokens; the client attaches them on its next
+    // render, so createProfile retries until the request is authenticated
+    // instead of failing with "Sign in first to create your profile."
+    const created = await createProfile({
+      username,
+      displayName: displayName || username,
+    });
     if (created === undefined) return;
     // save the mood, emoticon and scene they picked while signing up
     await run(() =>

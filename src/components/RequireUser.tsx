@@ -1,9 +1,8 @@
-import { api } from "@/convex/_generated/api";
 import { useSession } from "@/lib/session";
-import { useMutation } from "convex/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useProfileSetup } from "@/lib/useProfileSetup";
+import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
-import { Box, Loading, Notice } from "@/components/retro";
+import { Box, Btn, Loading, Notice } from "@/components/retro";
 
 /**
  * Blocks a page behind sign-in (keeping the intended destination) and makes
@@ -14,29 +13,20 @@ export function RequireUser({
   title = "Members only",
   description = "You need to be signed in to see this page.",
 }: {
-  children: ReactNode;
+  children: React.ReactNode;
   title?: string;
   description?: string;
 }) {
   const { isLoading, isAuthenticated, profile } = useSession();
-  const ensure = useMutation(api.profiles.ensure);
+  const { createProfile, busy, error } = useProfileSetup();
   const location = useLocation();
   const attempted = useRef(false);
-  const [ensureError, setEnsureError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated || profile !== null || attempted.current) return;
     attempted.current = true;
-    setEnsureError(null);
-    void ensure({}).catch((error: unknown) => {
-      attempted.current = false;
-      setEnsureError(
-        error instanceof Error
-          ? error.message
-          : "We could not set up your profile.",
-      );
-    });
-  }, [isAuthenticated, profile, ensure]);
+    void createProfile();
+  }, [isAuthenticated, profile, createProfile]);
 
   if (isLoading) return <Loading what="your account" />;
 
@@ -66,15 +56,25 @@ export function RequireUser({
   }
 
   if (!profile) {
-    // A signed-in visitor who cannot get a profile (for example a leftover
-    // guest session) gets an explanation instead of an endless spinner.
-    if (ensureError) {
+    // A signed-in visitor who cannot get a profile (for example a session that
+    // was signed out elsewhere) gets an explanation instead of a spinner.
+    if (error) {
       return (
         <Box title={title}>
           <div style={{ padding: 4 }}>
-            <p style={{ marginTop: 0 }}>{ensureError}</p>
+            <p style={{ marginTop: 0 }}>{error}</p>
             <p>
-              <Link to="/signup" className="retro-btn retro-btn-primary">
+              <Btn
+                variant="primary"
+                disabled={busy}
+                onClick={() => {
+                  attempted.current = true;
+                  void createProfile();
+                }}
+              >
+                {busy ? "Trying again…" : "Try again"}
+              </Btn>{" "}
+              <Link to="/signup" className="retro-btn">
                 Create a profile
               </Link>{" "}
               <Link to="/browse" className="retro-btn">
