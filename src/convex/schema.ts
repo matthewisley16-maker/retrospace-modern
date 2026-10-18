@@ -78,6 +78,13 @@ export const themeCategoryValidator = v.union(
   v.literal("gaming"),
   v.literal("kawaii"),
   v.literal("vintage"),
+  v.literal("nature"),
+  v.literal("minimal"),
+  v.literal("chrome"),
+  v.literal("dreamy"),
+  v.literal("webcore"),
+  v.literal("arcade"),
+  v.literal("terminal"),
 );
 
 const schema = defineSchema(

@@ -133,7 +133,24 @@ export function ProfileBoard({
     over: SectionKey | null;
     place: "before" | "after";
   } | null>(null);
+  // the themed in-page tab strip: every theme restyles it, and choosing a tab
+  // scrolls to that section without navigating away from the profile
+  const [activeTab, setActiveTab] = useState<SectionKey>("aboutMe");
   const selectable = Boolean(onSelectPart);
+
+  function jumpTo(key: SectionKey) {
+    setActiveTab(key);
+    // the Music tab goes to the player when there is one, otherwise to the
+    // member's favourite-music section
+    const node =
+      (key === "music" ? document.getElementById("ms-player-area") : null) ??
+      document.getElementById(`ms-${key}`);
+    if (!node) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    node.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }
 
   /**
    * Click-to-edit text. Renders a plain span for visitors (no handler, no
@@ -368,6 +385,7 @@ export function ProfileBoard({
     return (
       <div
         key={key}
+        id={`ms-${key}`}
         className={[
           "ms-box",
           draggable ? "ms-box-draggable" : "",
@@ -473,7 +491,11 @@ export function ProfileBoard({
     tracks.length === 0 || settings.musicPlayer.skin === "hidden" || hidePlayer
       ? null
       : (
-          <div className={cls("musicPlayer")} {...part("musicPlayer")}>
+          <div
+            id="ms-player-area"
+            className={`ms-player-wrap ${cls("musicPlayer") ?? ""}`.trim()}
+            {...part("musicPlayer")}
+          >
             <MusicPlayer
               tracks={tracks}
               skin={settings.musicPlayer.skin}
@@ -485,7 +507,7 @@ export function ProfileBoard({
         );
 
   const contact = settings.layout.showContactBox ? (
-    <div className="ms-box" key="contact">
+    <div className="ms-box" key="contact" id="ms-contact">
       <div className={`ms-box-header ${cls("header") ?? ""}`} {...part("header")}>
         <span className="ms-heading">Contacting {profile.displayName.split(" ")[0]}</span>
       </div>
@@ -580,8 +602,20 @@ export function ProfileBoard({
     </div>
   ) : null;
 
+  // Only sections that are actually on this profile become tabs; the strip is
+  // never a row of dead links.
+  const tabKeys = order.filter((key) =>
+    (["aboutMe", "music", "top8", "friends", "comments"] as SectionKey[]).includes(key),
+  );
+
   return (
-    <div className="ms-profile" style={{ position: "relative" }}>
+    <div
+      className="ms-profile"
+      data-ms-variant={settings.design.variant}
+      data-ms-texture={settings.design.texture}
+      data-ms-skin={settings.musicPlayer.skin}
+      style={{ position: "relative" }}
+    >
       {/* CSS comes from the server: values are validated, selectors are scoped to .ms-profile */}
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <div className={`ms-page-bg ${cls("background") ?? ""}`} {...part("background")}>
@@ -627,6 +661,22 @@ export function ProfileBoard({
               </span>
             </div>
 
+            {tabKeys.length > 1 ? (
+              <nav className="ms-tabs" aria-label="Profile sections">
+                {tabKeys.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`ms-tab${activeTab === key ? " is-active" : ""}`}
+                    aria-current={activeTab === key ? "true" : undefined}
+                    onClick={() => jumpTo(key)}
+                  >
+                    {SECTION_TITLES[key]}
+                  </button>
+                ))}
+              </nav>
+            ) : null}
+
             {settings.musicPlayer.position === "top" ? (
               <div style={{ marginBottom: 8 }}>{player}</div>
             ) : null}
@@ -645,8 +695,8 @@ export function ProfileBoard({
                 </div>
               </>
             ) : (
-              <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                <div style={{ flex: "0 0 24%", minWidth: 170 }}>
+              <div className="ms-columns">
+                <div className="ms-column" style={{ flex: "0 0 24%", minWidth: 170 }}>
                   {picture}
                   {/* "top" already rendered the player above the columns: rendering
                       it here too would mount a second audio element */}
@@ -654,7 +704,7 @@ export function ProfileBoard({
                   {contact}
                   {leftKeys.map(renderBox)}
                 </div>
-                <div style={{ flex: "1 1 auto", minWidth: 0 }}>
+                <div className="ms-column" style={{ flex: "1 1 auto", minWidth: 0 }}>
                   {rightKeys.map(renderBox)}
                   {settings.musicPlayer.position === "right" ? player : null}
                 </div>

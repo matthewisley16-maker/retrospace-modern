@@ -45,6 +45,7 @@ export function MusicPlayer({
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.8);
+  const lastAudibleVolume = useRef(0.8);
   const [error, setError] = useState<string | null>(null);
   // browsers may refuse an automatic start; the player is then simply waiting
   const [autoBlocked, setAutoBlocked] = useState(false);
@@ -138,32 +139,32 @@ export function MusicPlayer({
     }
   }
 
-  const palette: Record<string, { bg: string; fg: string; border: string }> = {
-    classic: { bg: "#4a7fb5", fg: "#ffffff", border: "#003366" },
-    neon: { bg: "#39ff14", fg: "#12002b", border: "#ff2fd0" },
-    goth: { bg: "#1a0508", fg: "#d8d4cf", border: "#6b0f1a" },
-    pixel: { bg: "#ffcc00", fg: "#0a0a12", border: "#33ff33" },
-    glitter: { bg: "#ff8dc7", fg: "#5a1b3d", border: "#ffffff" },
-    hidden: { bg: "#cccccc", fg: "#333333", border: "#999999" },
-  };
-  const colors = palette[skin] ?? palette.classic;
-
   if (skin === "hidden" || list.length === 0) return null;
 
+  // Colours come from the active profile theme's generated CSS (the player
+  // exposes --ms-music-* custom properties). Nothing here hard-codes a palette,
+  // so switching from Sakura to Cyber Goth restyles every control at once.
+  const step = (direction: 1 | -1) => {
+    if (list.length < 2) return;
+    const next = (activeIndex + direction + list.length) % list.length;
+    selectTrack(next);
+  };
+
+  const toggleMute = () => {
+    if (volume > 0) {
+      lastAudibleVolume.current = volume;
+      setVolume(0);
+    } else {
+      setVolume(lastAudibleVolume.current || 0.8);
+    }
+  };
+
   return (
-    <div
-      className="ms-player"
-      style={{
-        background: colors.bg,
-        color: colors.fg,
-        border: `2px solid ${colors.border}`,
-        padding: 6,
-      }}
-    >
+    <div className="ms-player" data-skin={skin}>
       <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
         <div
           className="ms-player-cover"
-          style={{ borderColor: colors.border, cursor: bare && !playing ? "pointer" : undefined }}
+          style={{ cursor: bare && !playing ? "pointer" : undefined }}
           {...(bare
             ? {
                 role: "button" as const,
@@ -201,17 +202,38 @@ export function MusicPlayer({
               : "No song attached yet"}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}>
+          <div className="ms-player-row" style={{ marginTop: 3 }}>
             {bare ? null : (
-              <button
-                type="button"
-                onClick={toggle}
-                className="ms-player-btn"
-                style={{ color: colors.fg }}
-                aria-label={playing ? "Pause" : "Play"}
-              >
-                {playing ? "❚❚" : "▶"}
-              </button>
+              <>
+                {list.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => step(-1)}
+                    className="ms-player-btn ms-player-prev"
+                    aria-label="Previous track"
+                  >
+                    ⏮
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={toggle}
+                  className="ms-player-btn ms-player-play"
+                  aria-label={playing ? "Pause" : "Play"}
+                >
+                  {playing ? "❚❚" : "▶"}
+                </button>
+                {list.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => step(1)}
+                    className="ms-player-btn ms-player-next"
+                    aria-label="Next track"
+                  >
+                    ⏭
+                  </button>
+                ) : null}
+              </>
             )}
             {bare ? null : (
               <span style={{ fontSize: 10, minWidth: 60 }}>
@@ -222,7 +244,6 @@ export function MusicPlayer({
             <span
               className={`ms-viz ${playing ? "is-playing" : ""}`}
               aria-hidden="true"
-              style={{ color: colors.fg }}
             >
               {[0, 1, 2, 3, 4, 5].map((bar) => (
                 <span
@@ -250,14 +271,14 @@ export function MusicPlayer({
                 }}
               />
             </div>
-          ) : (
-            <input
-              type="range"
-              className="ms-player-seek"
-              min={0}
-              max={duration || 0}
-              step={0.1}                value={Math.min(progress, duration || 0)}
-              disabled={!duration || !playable}
+          ) : (              <input
+                type="range"
+                className="ms-player-seek"
+                min={0}
+                max={duration || 0}
+                step={0.1}
+                value={Math.min(progress, duration || 0)}
+                disabled={!duration || !playable}
               onChange={(event) => {
                 const element = audio.current;
                 const next = Number(event.target.value);
@@ -271,57 +292,76 @@ export function MusicPlayer({
       </div>
 
       {bare ? null : (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
-          <span style={{ fontSize: 10 }}>vol</span>
+        <div className="ms-player-row ms-player-volume-row" style={{ marginTop: 4 }}>
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="ms-player-btn ms-player-mute"
+            aria-label={volume > 0 ? "Mute" : "Unmute"}
+            aria-pressed={volume === 0}
+          >
+            {volume > 0 ? "🔊" : "🔇"}
+          </button>
           <input
             type="range"
             min={0}
             max={1}
             step={0.05}
             value={volume}
-            onChange={(event) => setVolume(Number(event.target.value))}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              if (next > 0) lastAudibleVolume.current = next;
+              setVolume(next);
+            }}
+            className="ms-player-volume"
             style={{ width: 84 }}
             aria-label="Volume"
           />
           {playing ? (
-            <span style={{ fontSize: 9, marginLeft: "auto" }}>now playing…</span>
+            <span className="ms-player-now" style={{ fontSize: 9, marginLeft: "auto" }}>
+              now playing…
+            </span>
           ) : null}
         </div>
       )}
 
       {!bare && !compact && list.length > 1 && (
-        <div style={{ marginTop: 5 }}>
-          <div style={{ fontSize: 10, marginBottom: 2 }}>Playlist:</div>
+        <div className="ms-player-list" style={{ marginTop: 5 }}>
+          <div className="ms-player-list-title" style={{ fontSize: 10, marginBottom: 2 }}>
+            Playlist:
+          </div>
           {list.map((entry, trackIndex) => (
             <div
               key={`${entry.title}-${trackIndex}`}
+              className={`ms-player-track${
+                trackIndex === activeIndex ? " is-active" : ""
+              }`}
               style={{
                 display: "flex",
                 gap: 6,
                 alignItems: "center",
                 fontSize: 10,
-                padding: "1px 0",
-                opacity: trackIndex === activeIndex ? 1 : 0.8,
+                padding: "1px 2px",
               }}
             >
               <button
                 type="button"
-                className="ms-player-btn"
-                style={{ color: colors.fg, padding: "0 4px" }}
+                className="ms-player-btn ms-player-track-btn"
+                style={{ padding: "0 4px" }}
                 onClick={() => selectTrack(trackIndex)}
                 aria-label={`Play ${entry.title}`}
+                aria-pressed={trackIndex === activeIndex}
               >
                 {trackIndex === activeIndex && playing ? "❚❚" : "▶"}
               </button>
-              <span
-                style={{
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
+              <span className="ms-player-track-title">
                 {entry.title} — {entry.artist}
               </span>
+              {trackIndex === activeIndex ? (
+                <span className="ms-player-active" aria-label="Now selected">
+                  ♪
+                </span>
+              ) : null}
             </div>
           ))}
         </div>

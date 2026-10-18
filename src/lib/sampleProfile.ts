@@ -178,7 +178,7 @@ function avatarTile(name: string, url: string, size: number) {
  * preview in the editor, the gallery and the home page cards.
  */
 function box(title: string, body: string, part: string, hot?: string) {
-  return `<div class="ms-box" data-ms-part="${part}">
+  return `<div class="ms-box" id="ms-${part}" data-ms-part="${part}">
     <div class="ms-box-header" data-ms-part="header">${title}${
       hot ? `<span style="font-weight:normal;font-size:10px">${escapeHtml(hot)}</span>` : ""
     }</div>
@@ -355,7 +355,7 @@ export function sampleProfileBody(
   const player =
     s.musicPlayer.skin === "hidden"
       ? ""
-      : `<div class="ms-player" data-ms-part="musicPlayer">
+      : `<div class="ms-player" id="ms-player-area" data-ms-part="musicPlayer">
           <div class="ms-player-title"><b>${escapeHtml(s.musicPlayer.label || "My profile song")}</b></div>
           ${
             data.songUrl
@@ -422,11 +422,37 @@ export function sampleProfileBody(
         `<div class="ms-column" style="flex:1 1 auto;min-width:0">${rightBoxes}${playerRight}</div>` +
         `</div>`;
 
+  // The same in-page tab strip the real board renders, so a preview never
+  // promises a navigation the published profile does not have.
+  const tabKeys = order.filter((key) =>
+    ["aboutMe", "music", "top8", "friends", "comments"].includes(key),
+  );
+  const tabLabels: Record<string, string> = {
+    aboutMe: "About me",
+    music: "Music",
+    top8: "Top 8 friends",
+    friends: "Friends",
+    comments: "Comments",
+  };
+  const tabs =
+    tabKeys.length > 1
+      ? `<nav class="ms-tabs" aria-label="Profile sections">${tabKeys
+          .map(
+            (key, index) =>
+              `<a class="ms-tab${index === 0 ? " is-active" : ""}" href="#ms-${
+                key === "music" ? "player-area" : key
+              }"${index === 0 ? ' aria-current="true"' : ""}>${escapeHtml(
+                tabLabels[key] ?? key,
+              )}</a>`,
+          )
+          .join("")}</nav>`
+      : "";
+
   // `position: relative` matters: every decoration and the falling hearts are
   // absolutely positioned, and without a positioned ancestor here they would
   // resolve against the whole preview frame and pile up on top of the banner
   // (the real profile board sets the same thing — see ProfileBoard.tsx).
-  return `<div class="ms-profile" data-ms-part="background" style="position:relative">
+  return `<div class="ms-profile" data-ms-part="background" style="position:relative" data-ms-variant="${escapeHtml(s.design.variant)}" data-ms-texture="${escapeHtml(s.design.texture)}" data-ms-skin="${escapeHtml(s.musicPlayer.skin)}">
     <div class="ms-page-bg" data-ms-part="background">
       <div class="ms-profile-body" data-ms-part="text">
         ${hearts}${decorations}
@@ -436,6 +462,7 @@ export function sampleProfileBody(
             <div style="font-size:16px;font-weight:bold" class="ms-heading">${escapeHtml(data.displayName)}</div>
             <div style="font-size:10px">${escapeHtml(data.mood)}</div>
           </div>
+          ${tabs}
           ${playerTop ? `<div style="margin-bottom:8px">${playerTop}</div>` : ""}
           ${columns}
           ${customBox}

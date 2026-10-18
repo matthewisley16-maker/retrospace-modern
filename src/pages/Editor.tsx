@@ -1,6 +1,7 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ProfileBoard, type BoardProfile } from "@/components/ProfileBoard";
+import { ThemeGallery } from "@/components/ThemeGallery";
 import {
   Box,
   Btn,
@@ -20,6 +21,7 @@ import {
   SECTION_KEYS,
   SECTION_LABELS,
   THEME_CATEGORIES,
+  applyPresetSettings,
   buildThemeCss,
   defaultSettings,
   mergeSettings,
@@ -378,7 +380,7 @@ export default function Editor() {
     } else if (presetParam) {
       const preset = PRESETS.find((entry) => entry.id === presetParam);
       if (preset) {
-        base = normalizeSettings(mergeSettings(base, preset.patch));
+        base = applyPresetSettings(base, preset);
         setThemeName(preset.name);
         setThemeDescription(preset.description);
         setThemeCategory(preset.category);
@@ -1221,38 +1223,21 @@ export default function Editor() {
         {panel === "presets" ? (
           <>
             <p style={{ marginTop: 0 }} className="retro-meta">
-              One click applies a whole look. You can undo it or tweak anything
-              afterwards.
+              One click applies a whole look. Search or filter the catalogue,
+              preview a theme, then apply it — undo puts it back.
             </p>
-            <div className="editor-preset-grid">
-              {PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className="editor-preset"
-                  onClick={() => {
-                    apply((settings) => mergeSettings(settings, preset.patch));
-                    setThemeName(preset.name);
-                    setThemeDescription(preset.description);
-                    setThemeCategory(preset.category);
-                    setThemeTags(preset.tags.join(", "));
-                  }}
-                >
-                  <span
-                    className="editor-preset-swatch"
-                    style={{
-                      background: `linear-gradient(160deg, ${preset.patch.colors?.headerFrom ?? "#003366"}, ${preset.patch.colors?.headerTo ?? "#4a7fb5"} 55%, ${preset.patch.background?.color ?? "#e5e5e5"})`,
-                    }}
-                  />
-                  <span>
-                    <b>{preset.name}</b>
-                    <span className="retro-meta" style={{ display: "block" }}>
-                      {preset.category}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
+            <ThemeGallery
+              activePresetId={draft.design.presetId}
+              applyLabel="Use theme"
+              showEditorLink={false}
+              onApply={(preset) => {
+                apply((settings) => applyPresetSettings(settings, preset));
+                setThemeName(preset.name);
+                setThemeDescription(preset.description);
+                setThemeCategory(preset.category);
+                setThemeTags(preset.tags.join(", "));
+              }}
+            />
           </>
         ) : null}
 
@@ -1730,6 +1715,48 @@ export default function Editor() {
               max={400}
               onChange={(value) =>
                 apply((settings) => ({ ...settings, banner: { ...settings.banner, height: value } }))
+              }
+            />
+            <Field
+              label="Banner crop focus"
+              hint="which part of the picture stays in view"
+            >
+              <Select
+                value={draft.banner.position ?? "center center"}
+                onChange={(event) =>
+                  apply((settings) => ({
+                    ...settings,
+                    banner: { ...settings.banner, position: event.target.value },
+                  }))
+                }
+              >
+                {[
+                  "left top",
+                  "center top",
+                  "right top",
+                  "left center",
+                  "center center",
+                  "right center",
+                  "left bottom",
+                  "center bottom",
+                  "right bottom",
+                ].map((position) => (
+                  <option key={position} value={position}>
+                    {position}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Slider
+              label="Banner zoom"
+              value={draft.banner.scale ?? 100}
+              min={100}
+              max={200}
+              onChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  banner: { ...settings.banner, scale: value },
+                }))
               }
             />
             <Field label="Banner text alignment">

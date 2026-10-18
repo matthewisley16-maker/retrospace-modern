@@ -108,6 +108,9 @@ function summarize(
   owner: ReturnType<typeof publicCard> | null,
   viewerFlags: { liked?: boolean; favorited?: boolean; installed?: boolean } = {},
 ) {
+  // older house layouts predate the design tokens; normalising here gives the
+  // gallery card the same complete theme the profile would receive
+  const previewSettings = normalizeSettings(theme.settings);
   return {
     _id: theme._id,
     name: theme.name,
@@ -126,19 +129,20 @@ function summarize(
     createdAt: theme.createdAt,
     updatedAt: theme.updatedAt,
     preview: {
-      colors: theme.settings.colors,
-      fonts: theme.settings.fonts,
-      background: theme.settings.background,
-      banner: theme.settings.banner,
-      boxes: theme.settings.boxes,
+      colors: previewSettings.colors,
+      fonts: previewSettings.fonts,
+      background: previewSettings.background,
+      banner: previewSettings.banner,
+      boxes: previewSettings.boxes,
       // the gallery card should look like the published layout, pictures
       // included: the picture, the song and the column split are part of what a
       // visitor recognises, so they travel with the card too
-      profilePic: theme.settings.profilePic,
-      musicPlayer: theme.settings.musicPlayer,
-      layout: theme.settings.layout,
-      decorations: theme.settings.decorations.slice(0, 12),
-      effects: theme.settings.effects,
+      profilePic: previewSettings.profilePic,
+      musicPlayer: previewSettings.musicPlayer,
+      layout: previewSettings.layout,
+      decorations: previewSettings.decorations.slice(0, 12),
+      effects: previewSettings.effects,
+      design: previewSettings.design,
     },
     owner,
     ...viewerFlags,

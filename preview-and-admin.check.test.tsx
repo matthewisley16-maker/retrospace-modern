@@ -280,8 +280,10 @@ test("a preview keeps the picture and the player inside the box", () => {
 test("a gallery or /me card is handed the picture, the song and the columns", async () => {
   const themes = await fs.readFile("src/convex/themes.ts", "utf8");
   const preview = themes.slice(themes.indexOf("preview: {"), themes.indexOf("owner,"));
-  for (const key of ["profilePic", "musicPlayer", "layout"]) {
-    expect(preview).toContain(`${key}: theme.settings.${key}`);
+  // the card carries the normalised settings, which fill in the design tokens
+  // older house layouts predate without losing their pictures or arrangement
+  for (const key of ["profilePic", "musicPlayer", "layout", "design"]) {
+    expect(preview).toContain(`${key}: previewSettings.${key}`);
   }
 
   // and they survive normalisation, so the card renders the saved arrangement
@@ -386,10 +388,32 @@ test("a community banner is contained and cropped by its own page", async () => 
   const css = buildThemeCss(settings);
   expect(css).toContain("background-image: url(");
   expect(css).toContain("https://example.test/banner.jpg");
-  expect(css).toContain("background-size: cover; background-position: center;");
+  expect(css).toContain("background-size: cover; background-position: center center;");
   const generated = css.slice(css.indexOf(".ms-banner {"), css.indexOf(".ms-banner-title"));
   expect(generated).toContain("height: 320px");
   expect(generated).not.toContain("width:");
+
+  // the member can choose where the crop sits and how far in it zooms
+  const cropped = normalizeSettings({
+    ...base,
+    banner: {
+      ...base.banner,
+      imageUrl: "https://example.test/banner.jpg",
+      position: "left bottom",
+      scale: 160,
+    },
+  } as never);
+  const croppedCss = buildThemeCss(cropped);
+  expect(croppedCss).toContain(
+    "background-size: 160%; background-position: left bottom;",
+  );
+  // and garbage never becomes CSS
+  const unsafe = normalizeSettings({
+    ...base,
+    banner: { ...base.banner, position: "</style><script>", scale: 9999 },
+  } as never);
+  expect(unsafe.banner.position).toBe("left top");
+  expect(unsafe.banner.scale).toBe(200);
 
   // previews are handed the same containment rules as the real page
   expect(sampleProfileHtml(settings, css)).toContain(".ms-banner img {");

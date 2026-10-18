@@ -241,24 +241,120 @@
 .ms-deco img {
   display: block;
 }
+/* ---- in-page tabs ----------------------------------------------------
+   Structural rules only: every theme's generated CSS supplies the colours,
+   shapes and active state. Kept here too so a bare profile never loses the
+   navigation if a theme has not been saved yet. */
+.ms-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: flex-end;
+}
+.ms-tab {
+  display: inline-block;
+  text-decoration: none;
+  font-weight: bold;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.ms-tab:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+[id^='ms-'] {
+  scroll-margin-top: 12px;
+}
+.ms-columns {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.ms-column {
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .ms-columns {
+    flex-direction: column;
+  }
+  .ms-columns > * {
+    width: 100% !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+}
+
+/* ---- music player ----------------------------------------------------
+   Colours come from the active theme through --ms-music-* custom properties
+   (see buildCss). These fallbacks are the classic blue player, so the same
+   component still looks finished on the standalone music library page. */
 .ms-player {
+  --ms-music-bg: #4a7fb5;
+  --ms-music-fg: #ffffff;
+  --ms-music-border: #003366;
+  --ms-music-accent: #ffcc00;
   padding: 5px 6px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  background: var(--ms-music-bg);
+  color: var(--ms-music-fg);
+  border: 2px solid var(--ms-music-border);
+  border-radius: 2px;
 }
 .ms-player-row {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 .ms-player-btn {
   border: 1px solid currentColor;
-  background: rgba(255, 255, 255, 0.25);
-  padding: 1px 6px;
+  background: rgba(255, 255, 255, 0.16);
+  padding: 2px 7px;
   font-weight: bold;
+  line-height: 1.2;
   cursor: pointer;
   color: inherit;
+  border-radius: 2px;
+}
+.ms-player-btn:hover {
+  background: var(--ms-music-accent);
+  color: #101010;
+}
+.ms-player-btn:focus-visible,
+.ms-player-seek:focus-visible,
+.ms-player-volume:focus-visible {
+  outline: 2px solid var(--ms-music-accent);
+  outline-offset: 2px;
+}
+.ms-player-prev,
+.ms-player-next {
+  font-size: 11px;
+}
+.ms-player-volume-row input {
+  accent-color: var(--ms-music-accent);
+}
+.ms-player-list {
+  border-top: 1px solid rgba(255, 255, 255, 0.35);
+  padding-top: 3px;
+}
+.ms-player-track {
+  border-radius: 2px;
+}
+.ms-player-track:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.ms-player-track-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ms-player-active {
+  margin-left: auto;
+  color: var(--ms-music-accent);
 }
 .ms-player-cover {
   width: 54px;
@@ -310,15 +406,29 @@
 }
 .ms-player-seek {
   width: 100%;
-  height: 10px;
-  accent-color: currentColor;
+  height: 14px;
+  accent-color: var(--ms-music-accent);
   margin: 2px 0 0;
+  cursor: pointer;
+  background: transparent;
+}
+.ms-player-seek:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.ms-player-volume {
+  accent-color: var(--ms-music-accent);
+  cursor: pointer;
 }
 .ms-player-error {
   font-size: 10px;
   margin-top: 3px;
   background: rgba(0, 0, 0, 0.25);
+  border-left: 3px solid var(--ms-music-accent);
   padding: 2px 4px;
+}
+.ms-player-note {
+  color: inherit;
 }
 /* the dancing bars next to the transport controls */
 .ms-viz {

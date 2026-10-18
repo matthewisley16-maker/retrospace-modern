@@ -1,13 +1,17 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ProfileBoard } from "@/components/ProfileBoard";
+import { ThemeGallery } from "@/components/ThemeGallery";
 import type { Track } from "@/components/MusicPlayer";
 import { profileTracks } from "@/lib/profileSong";
 import { TextEditBar } from "@/components/TextEditBar";
 import { Btn, BtnLink, Field, Notice, Select, TextInput } from "@/components/retro";
 import {
   FONT_CHOICES,
+  MUSIC_SKINS,
   PRESETS,
+  applyPresetSettings,
+  presetById,
   buildThemeCss,
   defaultSettings,
   mergeSettings,
@@ -20,6 +24,7 @@ import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
 import { useMutation, useQuery } from "convex/react";
 import { useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 
 /**
  * The visual Theme section on /themes.
@@ -48,6 +53,8 @@ const COLOUR_ROWS: {
   { label: "Header bar", group: "colors", key: "headerFrom" },
   { label: "Header bar (end)", group: "colors", key: "headerTo" },
   { label: "Header text", group: "colors", key: "headerText" },
+  { label: "Accent (tabs, player)", group: "colors", key: "accent" },
+  { label: "Second accent", group: "colors", key: "accent2" },
 ];
 
 function ColorRow({
@@ -147,6 +154,7 @@ function PicturePicker({
 
 export function ThemeStudio() {
   const session = useSession();
+  const navigate = useNavigate();
   const profile = useQuery(api.profiles.current);
   const friendsData = useQuery(api.friends.list, {});
   const saveTheme = useMutation(api.profiles.saveTheme);
@@ -333,7 +341,39 @@ export function ThemeStudio() {
     }
   }
 
-  if (!session.isAuthenticated || profile === null) return null;
+  if (!session.isAuthenticated) {
+    // Visitors can still browse, search and preview the whole catalogue — only
+    // applying it needs an account, so the gallery is never hidden behind a
+    // blank section.
+    return (
+      <div className="theme-studio">
+        <div className="theme-studio-head">
+          <div>
+            <h2 style={{ margin: 0 }}>Profile themes</h2>
+            <p className="retro-meta" style={{ margin: 0 }}>
+              Search all {PRESETS.length} looks and preview any of them. Log in
+              to save one to your own page.
+            </p>
+          </div>
+          <BtnLink to="/login?returnTo=/themes" variant="primary" small>
+            Log in to apply
+          </BtnLink>
+        </div>
+        <ThemeGallery
+          applyLabel="Log in to apply"
+          onApply={() => navigate("/login?returnTo=/themes")}
+          applyNotice={() => "Log in to save this theme to your profile."}
+        />
+      </div>
+    );
+  }
+  if (profile === null) {
+    return (
+      <p className="retro-meta" style={{ margin: "0 0 8px" }}>
+        Create a profile first — then every theme here is yours to use.
+      </p>
+    );
+  }
   if (!profile) {
     return (
       <p className="retro-meta" style={{ margin: "0 0 8px" }}>
@@ -431,55 +471,32 @@ export function ThemeStudio() {
       {error ? <Notice>{error}</Notice> : null}
       {ok ? <Notice>{ok}</Notice> : null}
 
+      <div className="retro-box theme-studio-gallery">
+        <div className="retro-box-title">
+          <span>Theme gallery</span>
+          <span className="retro-meta">
+            {presetById(current.design.presetId)?.name ?? "pick a look"}
+          </span>
+        </div>
+        <div className="retro-box-body">
+          <p className="retro-meta" style={{ marginTop: 0 }}>
+            Search and filter the whole catalogue, preview any theme on a real
+            sample profile, then apply it. Previewing never saves anything;
+            Apply puts it on the preview until you press Save theme — Undo
+            restores the previous look.
+          </p>
+          <ThemeGallery
+            activePresetId={current.design.presetId}
+            applyLabel="Apply"
+            onApply={(preset) =>
+              apply((base) => applyPresetSettings(base, preset))
+            }
+          />
+        </div>
+      </div>
+
       <div className="theme-studio-grid">
         <div className="theme-studio-controls">
-          <div className="retro-box">
-            <div className="retro-box-title">
-              <span>Looks</span>
-            </div>
-            <div className="retro-box-body">
-              <p className="retro-meta" style={{ marginTop: 0 }}>
-                One click applies a whole look. Undo puts it back.
-              </p>
-              <div className="theme-studio-looks">
-                {PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className="theme-studio-look"
-                    style={{
-                      background: `linear-gradient(160deg, ${preset.patch.colors?.headerFrom ?? "#003366"}, ${preset.patch.colors?.headerTo ?? "#4a7fb5"} 55%, ${preset.patch.background?.color ?? "#e5e5e5"})`,
-                    }}
-                    onClick={() =>
-                      apply((base) => {
-                        const next = mergeSettings(defaultSettings(), preset.patch);
-                        // keep the member's own pictures and advanced options
-                        return {
-                          ...next,
-                          background: {
-                            ...next.background,
-                            imageUrl:
-                              preset.patch.background?.imageUrl ??
-                              base.background.imageUrl,
-                          },
-                          banner: {
-                            ...next.banner,
-                            imageUrl: preset.patch.banner?.imageUrl ?? base.banner.imageUrl,
-                          },
-                          advancedCss: base.advancedCss,
-                          customHtml: base.customHtml,
-                        };
-                      })
-                    }
-                  >
-                    <span>{preset.name}</span>
-                    <span className="theme-studio-look-meta">{preset.category}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
           <div className="retro-box">
             <div className="retro-box-title">
               <span>Colours</span>
@@ -640,6 +657,50 @@ export function ThemeStudio() {
                   aria-label="Banner height"
                 />
               </Field>
+              <Field label="Banner crop focus" hint="which part stays in view">
+                <Select
+                  value={current.banner.position ?? "center center"}
+                  onChange={(event) =>
+                    apply((base) => ({
+                      ...base,
+                      banner: { ...base.banner, position: event.target.value },
+                    }))
+                  }
+                >
+                  {[
+                    "left top",
+                    "center top",
+                    "right top",
+                    "left center",
+                    "center center",
+                    "right center",
+                    "left bottom",
+                    "center bottom",
+                    "right bottom",
+                  ].map((position) => (
+                    <option key={position} value={position}>
+                      {position}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={`Banner zoom — ${current.banner.scale ?? 100}%`}>
+                <input
+                  type="range"
+                  min={100}
+                  max={200}
+                  step={5}
+                  value={current.banner.scale ?? 100}
+                  onChange={(event) =>
+                    apply((base) => ({
+                      ...base,
+                      banner: { ...base.banner, scale: Number(event.target.value) },
+                    }))
+                  }
+                  style={{ width: "100%" }}
+                  aria-label="Banner zoom"
+                />
+              </Field>
               <Field label={`Profile photo size — ${current.profilePic.size}px`}>
                 <input
                   type="range"
@@ -665,9 +726,92 @@ export function ThemeStudio() {
 
           <div className="retro-box">
             <div className="retro-box-title">
+              <span>Music player</span>
+            </div>
+            <div className="retro-box-body">
+              <Field label="Player skin" hint="adopts the rest of the theme's colours">
+                <Select
+                  value={current.musicPlayer.skin}
+                  onChange={(event) =>
+                    apply((base) => ({
+                      ...base,
+                      musicPlayer: {
+                        ...base.musicPlayer,
+                        skin: event.target.value as ThemeSettings["musicPlayer"]["skin"],
+                      },
+                    }))
+                  }
+                >
+                  {MUSIC_SKINS.map((skin) => (
+                    <option key={skin} value={skin}>
+                      {skin}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Where it sits">
+                <Select
+                  value={current.musicPlayer.position}
+                  onChange={(event) =>
+                    apply((base) => ({
+                      ...base,
+                      musicPlayer: {
+                        ...base.musicPlayer,
+                        position: event.target.value as ThemeSettings["musicPlayer"]["position"],
+                      },
+                    }))
+                  }
+                >
+                  <option value="top">under my name</option>
+                  <option value="left">left column</option>
+                  <option value="right">right column</option>
+                </Select>
+              </Field>
+              <label className="theme-studio-check">
+                <input
+                  type="checkbox"
+                  checked={current.musicPlayer.controls}
+                  onChange={(event) =>
+                    apply((base) => ({
+                      ...base,
+                      musicPlayer: {
+                        ...base.musicPlayer,
+                        controls: event.target.checked,
+                      },
+                    }))
+                  }
+                />
+                show play, skip and volume controls
+              </label>
+              <p className="retro-meta" style={{ margin: "6px 0 0" }}>
+                Your chosen song, artwork and playlist never change with a theme.
+              </p>
+            </div>
+          </div>
+
+          <div className="retro-box">
+            <div className="retro-box-title">
               <span>Layout</span>
             </div>
             <div className="retro-box-body">
+              <Field label="Banner text alignment">
+                <Select
+                  value={current.banner.align}
+                  onChange={(event) =>
+                    apply((base) => ({
+                      ...base,
+                      banner: {
+                        ...base.banner,
+                        align: event.target.value as ThemeSettings["banner"]["align"],
+                      },
+                    }))
+                  }
+                >
+                  <option value="left">left</option>
+                  <option value="center">center</option>
+                  <option value="right">right</option>
+                </Select>
+              </Field>
               <Field label="Columns">
                 <Select
                   value={String(current.layout.columns)}
