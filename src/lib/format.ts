@@ -49,30 +49,13 @@ export function plural(count: number, singular: string, pluralForm?: string) {
   return `${count} ${count === 1 ? singular : (pluralForm ?? `${singular}s`)}`;
 }
 
+import { SCENE_KEYS, SCENE_LABELS, type SceneKey } from "./scenes";
+
 export function sceneLabel(scene: string) {
-  const labels: Record<string, string> = {
-    emo: "emo",
-    scene: "scene",
-    goth: "goth",
-    punk: "punk",
-    popPunk: "pop punk",
-    metal: "metal",
-    indie: "indie",
-    cyber: "cyber",
-  };
-  return labels[scene] ?? scene;
+  return SCENE_LABELS[scene as SceneKey] ?? scene;
 }
 
-export const SCENE_CHOICES = [
-  "emo",
-  "scene",
-  "goth",
-  "punk",
-  "popPunk",
-  "metal",
-  "indie",
-  "cyber",
-] as const;
+export const SCENE_CHOICES = SCENE_KEYS;
 
 export const MOOD_EMOTICONS = [
   ":)",

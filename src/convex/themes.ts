@@ -131,7 +131,8 @@ function summarize(
       background: theme.settings.background,
       banner: theme.settings.banner,
       boxes: theme.settings.boxes,
-      decorations: theme.settings.decorations.slice(0, 4),
+      // the gallery card should look like the published layout, pictures included
+      decorations: theme.settings.decorations.slice(0, 12),
       effects: theme.settings.effects,
     },
     owner,

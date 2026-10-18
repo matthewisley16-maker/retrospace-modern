@@ -623,7 +623,9 @@ export default function Editor() {
       if (decoration.kind === "image") add(decoration.value);
     }
     for (const url of pickedImages) add(url);
-    return urls.slice(0, 12);
+    // a layout can hold up to 24 decorations, and every uploaded picture on it
+    // should travel with the published theme
+    return urls.slice(0, 24);
   }
 
   /** Saves a private draft. Never publishes without a second, explicit click. */

@@ -58,6 +58,14 @@ export const SCENES = [
   { key: "metal", label: "Metal", glyph: "☠", blurb: "chains, riffs, zero apologies" },
   { key: "indie", label: "Indie", glyph: "◌", blurb: "zines and cassette hiss" },
   { key: "cyber", label: "Cyber", glyph: "⌁", blurb: "chrome, static, after-hours" },
+  { key: "grunge", label: "Grunge", glyph: "✖", blurb: "flannel, feedback, no rules" },
+  { key: "prep", label: "Prep", glyph: "⚓", blurb: "polos, tennis, perfect hair" },
+  { key: "skater", label: "Skater", glyph: "◬", blurb: "griptape and parking lots" },
+  { key: "raver", label: "Raver", glyph: "✺", blurb: "glowsticks, 4am, kandi" },
+  { key: "kawaii", label: "Kawaii", glyph: "♡", blurb: "pastel, bows, cute everything" },
+  { key: "jrock", label: "J-rock", glyph: "★", blurb: "visual kei and import CDs" },
+  { key: "hipHop", label: "Hip hop", glyph: "◈", blurb: "mixtapes, sneakers, block parties" },
+  { key: "country", label: "Country", glyph: "❋", blurb: "trucks, boots, bonfires" },
 ] as const;
 
 export type SceneKey = (typeof SCENES)[number]["key"];

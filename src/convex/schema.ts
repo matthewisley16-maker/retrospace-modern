@@ -2,6 +2,7 @@ import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { Infer, v } from "convex/values";
 import { themeSettingsValidator } from "./lib/themeCore";
+import { SCENE_KEYS } from "../lib/scenes";
 
 // default user roles. can add / remove based on the project as needed
 export const ROLES = {
@@ -17,16 +18,9 @@ export const roleValidator = v.union(
 );
 export type Role = Infer<typeof roleValidator>;
 
-// the scene tags still used by the seeded classics
+// one shared list keeps the validator, the mutation and the pickers in step
 export const sceneValidator = v.union(
-  v.literal("emo"),
-  v.literal("scene"),
-  v.literal("goth"),
-  v.literal("punk"),
-  v.literal("popPunk"),
-  v.literal("metal"),
-  v.literal("indie"),
-  v.literal("cyber"),
+  ...SCENE_KEYS.map((scene) => v.literal(scene)),
 );
 export type Scene = Infer<typeof sceneValidator>;
 

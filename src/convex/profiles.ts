@@ -24,6 +24,7 @@ import {
 } from "./lib/themeCore";
 import { resolvePlaylist, resolveProfileSong } from "./lib/music";
 import { removeBanner, saveBanner } from "./lib/profileAssets";
+import { SCENE_KEYS } from "../lib/scenes";
 import {
   addLibraryTrack,
   clearProfileSongFor,
@@ -264,10 +265,9 @@ export const update = mutation({
     if (args.songArtist !== undefined)
       patch.songArtist = cleanLine(args.songArtist, 80);
     if (args.scene !== undefined) {
-      if (!["emo", "scene", "goth", "punk", "popPunk", "metal", "indie", "cyber"].includes(args.scene)) {
-        throw new Error("Pick a scene from the list.");
-      }
-      patch.scene = args.scene;
+      const scene = SCENE_KEYS.find((key) => key === args.scene);
+      if (!scene) throw new Error("Pick a scene from the list.");
+      patch.scene = scene;
     }
     if (args.accent !== undefined) {
       if (!["rose", "violet", "acid", "ice", "ember", "cyan"].includes(args.accent)) {
