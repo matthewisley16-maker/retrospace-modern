@@ -16,7 +16,12 @@ import { expect, test, mock } from "bun:test";
 import fs from "node:fs/promises";
 
 const { sampleProfileHtml } = await import("@/lib/sampleProfile");
-const { buildThemeCss, defaultSettings } = await import("@/convex/lib/themeCore");
+const { buildThemeCss, defaultSettings, normalizeSettings } = await import(
+  "@/convex/lib/themeCore"
+);
+const { PREVIEW_PAGE_WIDTH, MIN_BANNER_KEEP_PX, previewFrameMetrics } = await import(
+  "@/lib/previewFrame"
+);
 
 /* ============== 1. the preview frame renders the real profile ============== */
 
@@ -96,6 +101,202 @@ test("profile CSS has one home, so a preview cannot drift from the page", async 
   // the editor's drag affordances stay app-side too: a preview is not editable
   expect(appCss).toContain(".editor-preview .ms-box-draggable .ms-box-header {");
   expect(frameCss.includes(".editor-preview")).toBe(false);
+});
+
+/* ========= 1b. the picture and the music are where the board puts them ========= */
+
+/** A settings object with a patch applied, normalised the way callers do. */
+function themed(patch: Record<string, unknown>) {
+  const base = defaultSettings();
+  return normalizeSettings({ ...base, ...patch } as never);
+}
+
+function render(settings: ReturnType<typeof themed>) {
+  return sampleProfileHtml(settings, buildThemeCss(settings));
+}
+
+/** The player is rendered once, in the column the member saved. */
+test("the music player follows musicPlayer.position, exactly as the board does", () => {
+  const at = (html: string, needle: string) => html.indexOf(needle);
+  const player = 'class="ms-player"';
+  const picture = 'class="ms-pic"';
+  const rightBox = 'data-ms-part="aboutMe"';
+
+  const top = render(themed({ musicPlayer: { ...defaultSettings().musicPlayer, position: "top" } }));
+  expect(top.split(player).length - 1).toBe(1);
+  // "top" is the default: under the name line, above the picture
+  expect(at(top, player)).toBeLessThan(at(top, picture));
+
+  const left = render(themed({ musicPlayer: { ...defaultSettings().musicPlayer, position: "left" } }));
+  expect(left.split(player).length - 1).toBe(1);
+  // "left" sits under the picture in the left column, before the right column
+  expect(at(left, player)).toBeGreaterThan(at(left, picture));
+  expect(at(left, player)).toBeLessThan(at(left, rightBox));
+
+  const right = render(themed({ musicPlayer: { ...defaultSettings().musicPlayer, position: "right" } }));
+  expect(right.split(player).length - 1).toBe(1);
+  expect(at(right, player)).toBeGreaterThan(at(right, rightBox));
+
+  // a hidden skin renders no player at all, and no second audio element ever
+  const hidden = render(themed({ musicPlayer: { ...defaultSettings().musicPlayer, skin: "hidden" } }));
+  expect(hidden.includes(player)).toBe(false);
+  for (const html of [top, left, right]) expect(html.split("<audio").length - 1).toBe(1);
+});
+
+/** The preview draws the same two columns, in the member's saved order. */
+test("the sample page splits its sections the way the real page does", () => {
+  const at = (html: string, part: string) => html.indexOf(`data-ms-part="${part}"`);
+  const base = defaultSettings();
+
+  // music is a left-column section, aboutMe a right-column one: left renders first
+  const standard = render(themed({}));
+  expect(at(standard, "music")).toBeGreaterThan(-1);
+  expect(at(standard, "music")).toBeLessThan(at(standard, "aboutMe"));
+
+  // dragging a section up in the editor reorders it inside its own column
+  const reordered = render(
+    themed({
+      layout: { ...base.layout, order: ["music", "details", "aboutMe", "interests"] },
+    }),
+  );
+  expect(at(reordered, "music")).toBeLessThan(at(reordered, "details"));
+  expect(at(reordered, "details")).toBeLessThan(at(reordered, "interests"));
+
+  // one column keeps the picture (and a left player) above the boxes
+  const single = render(
+    themed({
+      layout: { ...base.layout, columns: 1 },
+      musicPlayer: { ...base.musicPlayer, position: "left" },
+    }),
+  );
+  expect(at(single, "ms-pic")).toBeLessThan(at(single, "aboutMe"));
+  expect(single.split('class="ms-player"').length - 1).toBe(1);
+
+  // the layout the board renders and the layout the sample renders share their keys
+  const boardKeys = ["details", "interests", "music", "movies", "tv", "books", "heroes"];
+  const leftColumn = standard.slice(
+    standard.indexOf('class="ms-column"'),
+    standard.indexOf('data-ms-part="aboutMe"'),
+  );
+  for (const key of boardKeys) {
+    expect(leftColumn.includes(`data-ms-part="${key}"`)).toBe(true);
+  }
+});
+
+/* ============== 1c. a card crops to the identity block, not the banner ========= */
+
+/** banner + name line + picture + player, in page pixels (see the sample layout) */
+const IDENTITY_END = { banner: 120, nameLine: 44, picture: 170, player: 112 };
+const identityEnd = (banner: number, picture = 170, player = 112) =>
+  banner + 44 + picture + player;
+
+const HOME_BOX = { boxWidth: 280, boxHeight: 120 }; // home page "Community layouts"
+const CARD = { boxWidth: 430, boxHeight: 200 }; // /themes gallery and /me cards
+
+function metrics(box: { boxWidth: number; boxHeight: number }, over: Record<string, unknown> = {}) {
+  const base = defaultSettings();
+  const settings = normalizeSettings({ ...base, ...over } as never);
+  return previewFrameMetrics({
+    boxWidth: box.boxWidth,
+    boxHeight: box.boxHeight,
+    bannerHeight: settings.banner.height,
+    pictureSize: settings.profilePic.size,
+    playerVisible: settings.musicPlayer.skin !== "hidden",
+    pageHeight: 700,
+  });
+}
+
+test("a preview keeps the picture and the player inside the box", () => {
+  // the page always fills the box exactly: no gap, no stretching
+  for (const box of [HOME_BOX, CARD, { boxWidth: 620, boxHeight: 520 }, { boxWidth: 240, boxHeight: 90 }]) {
+    const m = metrics(box);
+    expect(Math.abs(PREVIEW_PAGE_WIDTH * m.scale - box.boxWidth)).toBeLessThan(1);
+    expect(m.pageHeight).toBeGreaterThanOrEqual(m.offset + m.visiblePx);
+    expect(m.offset).toBeGreaterThanOrEqual(0);
+  }
+
+  // the home card used to show the banner and nothing else: now the whole
+  // identity block — picture and player included — ends inside the window
+  const home = metrics(HOME_BOX);
+  expect(home.offset + home.visiblePx).toBeGreaterThanOrEqual(
+    identityEnd(IDENTITY_END.banner) - 1,
+  );
+  // a wide card shows the picture, the player and the untouched banner
+  const card = metrics(CARD);
+  expect(card.offset).toBe(0);
+  expect(card.visiblePx).toBeGreaterThan(identityEnd(IDENTITY_END.banner));
+
+  // a very tall banner may be trimmed, but never below a recognisable strip, and
+  // the identity block still fits
+  const tall = metrics(HOME_BOX, { banner: { ...defaultSettings().banner, height: 400 } });
+  expect(400 - tall.offset).toBeGreaterThanOrEqual(MIN_BANNER_KEEP_PX);
+  expect(tall.offset + tall.visiblePx).toBeGreaterThanOrEqual(identityEnd(400) - 1);
+
+  // a big banner with a big picture and no player still fits the same rule
+  const big = metrics(HOME_BOX, {
+    banner: { ...defaultSettings().banner, height: 400 },
+    profilePic: { ...defaultSettings().profilePic, size: 320 },
+    musicPlayer: { ...defaultSettings().musicPlayer, skin: "hidden" },
+  });
+  expect(400 - big.offset).toBeGreaterThanOrEqual(MIN_BANNER_KEEP_PX);
+  expect(big.offset + big.visiblePx).toBeGreaterThanOrEqual(
+    identityEnd(400, 320, 0) - 1,
+  );
+
+  // whatever the box and whatever the banner, a recognisable strip of banner
+  // always survives the crop (a banner shorter than the strip is never cropped)
+  const cases: Array<[{ boxWidth: number; boxHeight: number }, number]> = [
+    [HOME_BOX, 60],
+    [HOME_BOX, 120],
+    [HOME_BOX, 400],
+    [CARD, 60],
+    [CARD, 400],
+    [{ boxWidth: 300, boxHeight: 60 }, 60],
+    [{ boxWidth: 900, boxHeight: 500 }, 400],
+  ];
+  for (const [box, bannerHeight] of cases) {
+    const m = metrics(box, {
+      banner: { ...defaultSettings().banner, height: bannerHeight },
+    });
+    const shown = bannerHeight - m.offset;
+    expect(shown).toBeLessThanOrEqual(bannerHeight);
+    expect(shown).toBeGreaterThanOrEqual(
+      Math.min(MIN_BANNER_KEEP_PX, bannerHeight) - 0.001,
+    );
+  }
+  // a box with room to spare leaves the banner completely alone
+  expect(metrics(CARD, { banner: { ...defaultSettings().banner, height: 60 } }).offset).toBe(0);
+
+  // with the player hidden and a normal banner there is nothing to crop at all
+  expect(
+    metrics(HOME_BOX, {
+      musicPlayer: { ...defaultSettings().musicPlayer, skin: "hidden" },
+    }).offset,
+  ).toBe(0);
+});
+
+/* ===== 1d. the cards for published layouts carry the picture and the song ===== */
+
+test("a gallery or /me card is handed the picture, the song and the columns", async () => {
+  const themes = await fs.readFile("src/convex/themes.ts", "utf8");
+  const preview = themes.slice(themes.indexOf("preview: {"), themes.indexOf("owner,"));
+  for (const key of ["profilePic", "musicPlayer", "layout"]) {
+    expect(preview).toContain(`${key}: theme.settings.${key}`);
+  }
+
+  // and they survive normalisation, so the card renders the saved arrangement
+  const saved = defaultSettings();
+  const card = normalizeSettings({
+    ...saved,
+    musicPlayer: { ...saved.musicPlayer, position: "left" },
+    profilePic: { ...saved.profilePic, size: 240, rounded: true },
+    layout: { ...saved.layout, columns: 1 },
+  } as never);
+  expect(card.musicPlayer.position).toBe("left");
+  expect(card.profilePic.size).toBe(240);
+  expect(card.profilePic.rounded).toBe(true);
+  expect(card.layout.columns).toBe(1);
+  expect(sampleProfileHtml(card, buildThemeCss(card))).toContain('class="ms-player"');
 });
 
 /* ==================== 2. the admin probe cannot throw ==================== */

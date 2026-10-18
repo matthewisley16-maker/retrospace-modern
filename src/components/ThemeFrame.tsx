@@ -1,10 +1,13 @@
 import { sampleProfileHtml, type SampleData } from "@/lib/sampleProfile";
 import { defaultSettings, type ThemeSettings } from "@/convex/lib/themeCore";
+import { PREVIEW_PAGE_WIDTH, previewFrameMetrics } from "@/lib/previewFrame";
 import { useEffect, useRef, useState } from "react";
 
 /**
  * Renders a theme inside a sandboxed iframe so community layouts can never
- * touch the app itself. Width is fixed at 1000px and scaled down to fit.
+ * touch the app itself. The page is laid out at 1000px wide and scaled down to
+ * fill the box exactly, then cropped so the member's identity block — name,
+ * picture and music — is in view (see lib/previewFrame.ts).
  */
 export function ThemeFrame({
   settings,
@@ -28,15 +31,17 @@ export function ThemeFrame({
   interactive?: boolean;
 }) {
   const wrapper = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.4);
+  const theme = settings ?? defaultSettings();
+  const bannerHeight = theme.banner?.height ?? 120;
+  const pictureSize = theme.profilePic?.size ?? 170;
+  const playerVisible = theme.musicPlayer?.skin !== "hidden";
+
+  const [boxWidth, setBoxWidth] = useState(320);
 
   useEffect(() => {
     const element = wrapper.current;
     if (!element) return;
-    const update = () => {
-      const width = element.clientWidth || 320;
-      setScale(Math.max(0.12, Math.min(1, width / 1000)));
-    };
+    const update = () => setBoxWidth(element.clientWidth || 320);
     update();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);
@@ -44,7 +49,16 @@ export function ThemeFrame({
     return () => observer.disconnect();
   }, []);
 
-  const html = sampleProfileHtml(settings ?? defaultSettings(), css, data);
+  const metrics = previewFrameMetrics({
+    boxWidth,
+    boxHeight: height,
+    bannerHeight,
+    pictureSize,
+    playerVisible,
+    pageHeight: frameHeight,
+  });
+
+  const html = sampleProfileHtml(theme, css, data);
 
   return (
     <div
@@ -65,10 +79,12 @@ export function ThemeFrame({
         sandbox=""
         srcDoc={html}
         style={{
-          width: 1000,
-          height: frameHeight,
+          width: PREVIEW_PAGE_WIDTH,
+          height: metrics.pageHeight,
           border: "none",
-          transform: `scale(${scale})`,
+          // translate in page pixels (scaled to the screen) before scaling, so
+          // the crop keeps the picture and the player inside the box
+          transform: `translateY(${-metrics.offset * metrics.scale}px) scale(${metrics.scale})`,
           transformOrigin: "top left",
           pointerEvents: interactive ? "auto" : "none",
         }}

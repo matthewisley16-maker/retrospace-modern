@@ -162,10 +162,12 @@ export default function Me() {
                   </div>
                   <div className="retro-box-body">
                     <Link to={`/themes/${theme._id}`}>
+                      {/* tall enough to show the picture and the song, not just
+                          the banner (see lib/previewFrame.ts) */}
                       <ThemeFrame
                         settings={settings}
                         css={buildThemeCss(settings)}
-                        height={160}
+                        height={200}
                         frameHeight={560}
                       />
                     </Link>
@@ -214,7 +216,7 @@ export default function Me() {
                       <ThemeFrame
                         settings={settings}
                         css={buildThemeCss(settings)}
-                        height={150}
+                        height={200}
                         frameHeight={540}
                       />
                     </Link>

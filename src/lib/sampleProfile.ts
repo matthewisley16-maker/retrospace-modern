@@ -102,6 +102,17 @@ function safePaint(value: unknown, fallback: string): string {
 
 const AVATAR_GLYPHS = ["", "★", "♥", "✦", "☠", "☾"];
 
+/** Sections that live in the left column (mirrors ProfileBoard's split). */
+const LEFT_SECTION_KEYS: readonly string[] = [
+  "details",
+  "interests",
+  "music",
+  "movies",
+  "tv",
+  "books",
+  "heroes",
+];
+
 /**
  * A profile picture that belongs to the layout: a silhouette painted in the
  * theme's own header and link colours. A preview always shows a face, and the
@@ -262,20 +273,19 @@ export function sampleProfileBody(
   data: SampleData,
 ): string {
   const s = settings;
-  const order = s.layout.order?.length ? s.layout.order : [...SECTION_KEYS];
-  const rightColumn = order
-    .filter((key) => key !== "details" && key !== "interests")
+  // the same split the real profile board uses (ProfileBoard.tsx): which side a
+  // section sits on is fixed, and the member's saved order sets the sequence
+  // inside that column. A preview that drew its own split showed a different
+  // page from the one that would be installed.
+  const order = (
+    s.layout.order?.length ? s.layout.order : [...SECTION_KEYS]
+  ).filter((key) => (SECTION_KEYS as readonly string[]).includes(key));
+  const leftKeys = order.filter((key) => LEFT_SECTION_KEYS.includes(key as never));
+  const leftBoxes = leftKeys.map((key) => sectionHtml(key, data, settings)).join("");
+  const rightBoxes = order
+    .filter((key) => !LEFT_SECTION_KEYS.includes(key as never))
     .map((key) => sectionHtml(key, data, settings))
     .join("");
-  const interests = [
-    sectionHtml("details", data, settings),
-    sectionHtml("interests", data, settings),
-    sectionHtml("music", data, settings),
-    sectionHtml("movies", data, settings),
-    sectionHtml("tv", data, settings),
-    sectionHtml("books", data, settings),
-    sectionHtml("heroes", data, settings),
-  ].join("");
 
   const decorations = s.decorations
     .map((decoration) => {
@@ -357,8 +367,13 @@ export function sampleProfileBody(
       )
     : "";
 
-  const leftColumn = `<div class="ms-column" style="flex:0 0 22%">${picture}${player}${contact}${interests}</div>`;
-  const rightColumnHtml = `<div class="ms-column" style="flex:1 1 auto;min-width:0">${rightColumn}</div>`;
+  // The player's saved position decides where it appears, exactly as the board
+  // does it: "top" puts it under the name (the default, and the first thing a
+  // visitor sees), "left"/"right" put it in that column. Rendering it in one
+  // fixed spot hid the member's song from the top of their own preview.
+  const playerTop = s.musicPlayer.position === "top" ? player : "";
+  const playerLeft = s.musicPlayer.position === "left" ? player : "";
+  const playerRight = s.musicPlayer.position === "right" ? player : "";
 
   const custom = sanitizeCustomHtml(s.customHtml);
   const customBox = custom
@@ -371,8 +386,11 @@ export function sampleProfileBody(
 
   const columns =
     s.layout.columns === 1
-      ? `<div>${picture}${player}${contact}</div><div>${rightColumn}${interests}</div>`
-      : `<div style="display:flex;gap:8px;align-items:flex-start">${leftColumn}${rightColumnHtml}</div>`;
+      ? `<div style="margin-bottom:8px">${picture}${playerLeft}${contact}</div><div>${rightBoxes}${leftBoxes}${playerRight}</div>`
+      : `<div style="display:flex;gap:8px;align-items:flex-start">` +
+        `<div class="ms-column" style="flex:0 0 24%;min-width:170px">${picture}${playerLeft}${contact}${leftBoxes}</div>` +
+        `<div class="ms-column" style="flex:1 1 auto;min-width:0">${rightBoxes}${playerRight}</div>` +
+        `</div>`;
 
   // `position: relative` matters: every decoration and the falling hearts are
   // absolutely positioned, and without a positioned ancestor here they would
@@ -388,6 +406,7 @@ export function sampleProfileBody(
             <div style="font-size:16px;font-weight:bold" class="ms-heading">${escapeHtml(data.displayName)}</div>
             <div style="font-size:10px">${escapeHtml(data.mood)}</div>
           </div>
+          ${playerTop ? `<div style="margin-bottom:8px">${playerTop}</div>` : ""}
           ${columns}
           ${customBox}
         </div>

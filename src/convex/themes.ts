@@ -131,7 +131,12 @@ function summarize(
       background: theme.settings.background,
       banner: theme.settings.banner,
       boxes: theme.settings.boxes,
-      // the gallery card should look like the published layout, pictures included
+      // the gallery card should look like the published layout, pictures
+      // included: the picture, the song and the column split are part of what a
+      // visitor recognises, so they travel with the card too
+      profilePic: theme.settings.profilePic,
+      musicPlayer: theme.settings.musicPlayer,
+      layout: theme.settings.layout,
       decorations: theme.settings.decorations.slice(0, 12),
       effects: theme.settings.effects,
     },
