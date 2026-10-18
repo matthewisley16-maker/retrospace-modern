@@ -299,6 +299,102 @@ test("a gallery or /me card is handed the picture, the song and the columns", as
   expect(sampleProfileHtml(card, buildThemeCss(card))).toContain('class="ms-player"');
 });
 
+/* ====== 1e. a community banner stays inside its page and its card ====== */
+
+test("a preview iframe cannot widen its card, so a banner cannot escape", async () => {
+  const React = (await import("react")).default;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { ThemeFrame } = await import("@/components/ThemeFrame");
+
+  // the reported case: a saved layout with a large uploaded banner, shown in
+  // the home page's Community layouts card
+  const base = defaultSettings();
+  const settings = normalizeSettings({
+    ...base,
+    banner: { ...base.banner, imageUrl: "https://example.test/wide-banner.jpg", height: 400 },
+  } as never);
+  const html = renderToStaticMarkup(
+    React.createElement(ThemeFrame, {
+      settings,
+      css: buildThemeCss(settings),
+      height: 120,
+    }),
+  );
+
+  const wrapper = html.slice(0, html.indexOf(">") + 1);
+  // the box takes exactly the width it is given and clips what is inside…
+  expect(wrapper).toContain("width:100%");
+  expect(wrapper).toContain("max-width:100%");
+  expect(wrapper).toContain("min-width:0");
+  expect(wrapper).toContain("box-sizing:border-box");
+  expect(wrapper).toContain("overflow:hidden");
+  expect(wrapper).toContain("contain:layout paint");
+
+  // …because the 1000px page no longer sits in the layout flow: scaled by a
+  // transform alone it measured as the card's content and pushed the banner
+  // off the side of the homepage
+  const iframe = html.slice(html.indexOf("<iframe"));
+  const iframeTag = iframe.slice(0, iframe.indexOf(">") + 1);
+  expect(iframeTag).toContain("position:absolute");
+  expect(iframeTag).toContain("top:0");
+  expect(iframeTag).toContain("left:0");
+  // still a full 1000px page inside, so the crop and scale are unchanged
+  expect(iframeTag).toContain(`width:${PREVIEW_PAGE_WIDTH}px`);
+
+  // the home page's layouts column is explicitly shrinkable as well
+  const home = await fs.readFile("src/pages/Home.tsx", "utf8");
+  expect(home).toContain('gridTemplateColumns: "minmax(0, 1fr)"');
+  expect(home).toContain("minWidth: 0");
+});
+
+test("a community banner is contained and cropped by its own page", async () => {
+  const frameCss = await fs.readFile("src/styles/profileFrame.css", "utf8");
+
+  const banner = frameCss.slice(
+    frameCss.indexOf(".ms-banner {"),
+    frameCss.indexOf(".ms-banner-title {"),
+  );
+  expect(banner).toContain("width: 100%");
+  expect(banner).toContain("max-width: 100%");
+  expect(banner).toContain("box-sizing: border-box");
+  expect(banner).toContain("overflow: hidden");
+  expect(banner).toContain("background-size: cover");
+  expect(banner).toContain("background-position: center");
+  expect(banner).toContain("background-repeat: no-repeat");
+
+  // an image placed inside the banner is cropped to the strip, never stretched
+  const image = frameCss.slice(frameCss.indexOf(".ms-banner img {"));
+  const imageRule = image.slice(0, image.indexOf("}"));
+  expect(imageRule).toContain("width: 100%");
+  expect(imageRule).toContain("max-width: 100%");
+  expect(imageRule).toContain("object-fit: cover");
+  expect(imageRule).toContain("object-position: center");
+
+  // the page as a whole cannot be widened by a saved layout's CSS
+  expect(frameCss).toMatch(/\.ms-profile \{[^}]*max-width: 100%/);
+  expect(frameCss).toMatch(/\.ms-profile \{[^}]*overflow-x: clip/);
+  expect(frameCss).toMatch(/\.ms-banner-title \{[^}]*overflow-wrap: anywhere/);
+  // and member-written HTML cannot spill pictures over the page either
+  expect(frameCss).toMatch(/\.ms-custom-html img \{[^}]*max-width: 100%/);
+
+  // the saved banner is still the member's own picture, painted as a cover crop
+  const base = defaultSettings();
+  const settings = normalizeSettings({
+    ...base,
+    banner: { ...base.banner, imageUrl: "https://example.test/banner.jpg", height: 320 },
+  } as never);
+  const css = buildThemeCss(settings);
+  expect(css).toContain("background-image: url(");
+  expect(css).toContain("https://example.test/banner.jpg");
+  expect(css).toContain("background-size: cover; background-position: center;");
+  const generated = css.slice(css.indexOf(".ms-banner {"), css.indexOf(".ms-banner-title"));
+  expect(generated).toContain("height: 320px");
+  expect(generated).not.toContain("width:");
+
+  // previews are handed the same containment rules as the real page
+  expect(sampleProfileHtml(settings, css)).toContain(".ms-banner img {");
+});
+
 /* ==================== 2. the admin probe cannot throw ==================== */
 
 let mode:

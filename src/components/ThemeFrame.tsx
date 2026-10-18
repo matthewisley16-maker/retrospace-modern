@@ -66,7 +66,17 @@ export function ThemeFrame({
       className={className}
       style={{
         height,
+        // A preview is a window, not a layout participant: it takes exactly the
+        // width it is given and can never widen its card. Without this the
+        // iframe's 1000px page measured as the box's content and a community
+        // layout's banner was painted at full size, off the side of the page.
+        width: "100%",
+        maxWidth: "100%",
+        minWidth: 0,
+        boxSizing: "border-box",
         overflow: "hidden",
+        // clip paint and layout to this box, so nothing inside can escape it
+        contain: "layout paint",
         // the frame around a profile preview is site chrome, so it follows the
         // viewer's theme; the page inside the iframe never does
         border: "1px solid var(--site-border, #6699cc)",
@@ -79,11 +89,17 @@ export function ThemeFrame({
         sandbox=""
         srcDoc={html}
         style={{
+          // absolutely positioned so the 1000px page contributes no width to the
+          // surrounding grid/flex layout — the box does the sizing, not the page
+          position: "absolute",
+          top: 0,
+          left: 0,
           width: PREVIEW_PAGE_WIDTH,
           height: metrics.pageHeight,
+          maxWidth: "none",
           border: "none",
-          // translate in page pixels (scaled to the screen) before scaling, so
-          // the crop keeps the picture and the player inside the box
+          // translate in screen pixels, then scale: the crop keeps the picture
+          // and the player inside the box
           transform: `translateY(${-metrics.offset * metrics.scale}px) scale(${metrics.scale})`,
           transformOrigin: "top left",
           pointerEvents: interactive ? "auto" : "none",

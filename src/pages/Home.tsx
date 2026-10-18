@@ -280,9 +280,11 @@ export default function Home() {
                 <Link to="/editor">Make the first one</Link>.
               </Empty>
             ) : (
-              <div style={{ display: "grid", gap: 6 }}>
+              <div style={{ display: "grid", gap: 6, gridTemplateColumns: "minmax(0, 1fr)" }}>
+                {/* one explicit, shrinkable column: a wide preview can never
+                    widen this sidebar or push the homepage off screen */}
                 {themes.map((theme) => (
-                  <div key={theme._id}>
+                  <div key={theme._id} style={{ minWidth: 0 }}>
                     <ThemeFrame
                       settings={normalizeSettings(theme.preview as never)}
                       css={buildThemeCss(normalizeSettings(theme.preview as never))}

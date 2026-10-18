@@ -2,7 +2,14 @@ import { api } from "@/convex/_generated/api";
 import { Box, Btn, BtnLink, Notice } from "@/components/retro";
 import { useSession } from "@/lib/session";
 import { useSiteTheme } from "@/lib/siteTheme";
-import { SITE_THEMES, SITE_THEME_CATEGORIES, type SiteTheme } from "@/lib/siteThemes";
+import { SITE_THEMES, type SiteTheme } from "@/lib/siteThemes";
+import {
+  THEME_FACETS,
+  facetLabel,
+  searchThemes,
+  themePalette,
+  type ThemeFacetId,
+} from "@/lib/themeSearch";
 import { useSubmit } from "@/lib/useSubmit";
 import { useMutation } from "convex/react";
 import { useMemo, useState } from "react";
@@ -20,22 +27,19 @@ export default function Appearance() {
   const savePreference = useMutation(api.profiles.setSiteTheme);
   const { error, ok, run } = useSubmit();
 
-  const [category, setCategory] = useState<string>("All");
+  const [facet, setFacet] = useState<ThemeFacetId>("all");
   const [term, setTerm] = useState("");
   const [previewId, setPreviewId] = useState<string | null>(null);
 
-  const shown = useMemo(() => {
-    const needle = term.trim().toLowerCase();
-    return SITE_THEMES.filter((entry) => {
-      if (category !== "All" && entry.category !== category) return false;
-      if (!needle) return true;
-      return (
-        entry.name.toLowerCase().includes(needle) ||
-        entry.description.toLowerCase().includes(needle) ||
-        entry.category.toLowerCase().includes(needle)
-      );
-    });
-  }, [category, term]);
+  // Runs in the browser against the bundled catalogue: name, category,
+  // description, aesthetic keywords and the colours each theme paints.
+  const shown = useMemo(() => searchThemes(term, facet), [term, facet]);
+  const filtering = term.trim().length > 0 || facet !== "all";
+
+  function resetFilters() {
+    setTerm("");
+    setFacet("all");
+  }
 
   const applied = SITE_THEMES.find((entry) => entry.id === appliedId) ?? SITE_THEMES[0];
   const previewed =
@@ -85,6 +89,87 @@ export default function Appearance() {
       {error ? <Notice>{error}</Notice> : null}
       {ok ? <Notice kind="ok">{ok}</Notice> : null}
 
+      <Box
+        title="Find a theme"
+        right={
+          <span style={{ fontWeight: "normal", fontSize: 10 }}>
+            {shown.length} of {SITE_THEMES.length} themes
+          </span>
+        }
+      >
+        <div className="theme-search" role="search">
+          <label className="theme-search-label" htmlFor="theme-search">
+            Search
+          </label>
+          <input
+            id="theme-search"
+            className="retro-input theme-search-input"
+            type="text"
+            spellCheck={false}
+            value={term}
+            autoComplete="off"
+            placeholder="Search themes, aesthetics, colors…"
+            aria-label="Search themes, aesthetics and colours"
+            onChange={(event) => setTerm(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setTerm("");
+            }}
+          />
+          {term.length > 0 ? (
+            <button
+              type="button"
+              className="theme-search-clear"
+              onClick={() => setTerm("")}
+              aria-label="Clear search"
+            >
+              ✕
+            </button>
+          ) : null}
+        </div>
+
+        <div className="theme-filter-row" role="group" aria-label="Theme categories">
+          {THEME_FACETS.map((entry) => {
+            const active = facet === entry.id;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                className={`retro-btn theme-filter-chip${active ? " retro-btn-primary" : ""}`}
+                aria-pressed={active}
+                title={entry.hint}
+                onClick={() => setFacet(entry.id)}
+              >
+                {entry.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="theme-search-status" aria-live="polite">
+          <span className="retro-meta">
+            {filtering ? (
+              <>
+                {shown.length} {shown.length === 1 ? "theme matches" : "themes match"}
+                {term.trim() ? <> “{term.trim()}”</> : null}
+                {facet !== "all" ? <> in {facetLabel(facet)}</> : null}
+              </>
+            ) : (
+              <>Browse all {SITE_THEMES.length} website themes, or search a mood,
+              era or colour.</>
+            )}
+          </span>
+          {filtering ? (
+            <button
+              type="button"
+              className="retro-btn"
+              onClick={resetFilters}
+            >
+              ✕ Clear filters
+            </button>
+          ) : null}
+        </div>
+      </Box>
+
       <Box title={`Preview: ${previewed.name}`}>
         <p style={{ marginTop: 0 }} className="retro-meta">
           {previewed.description}
@@ -110,42 +195,27 @@ export default function Appearance() {
         </div>
       </Box>
 
-      <Box title="All themes">
-        <div className="theme-filter-row">
-          <span className="retro-meta">Category:</span>
-          {["All", ...SITE_THEME_CATEGORIES].map((entry) => (
-            <button
-              key={entry}
-              type="button"
-              className={`retro-btn ${category === entry ? "retro-btn-primary" : ""}`}
-              aria-pressed={category === entry}
-              onClick={() => setCategory(entry)}
-            >
-              {entry}
-            </button>
-          ))}
-        </div>
-        <div className="theme-filter-row">
-          <label className="retro-meta" htmlFor="theme-search">
-            Search:
-          </label>
-          <input
-            id="theme-search"
-            className="retro-input"
-            style={{ maxWidth: 220 }}
-            value={term}
-            placeholder="name, mood or category"
-            onChange={(event) => setTerm(event.target.value)}
-          />
-          <span className="retro-meta">
+      <Box
+        title={filtering ? "Matching themes" : "All themes"}
+        right={
+          <span style={{ fontWeight: "normal", fontSize: 10 }}>
             {shown.length} of {SITE_THEMES.length} shown
           </span>
-        </div>
-
+        }
+      >
         {shown.length === 0 ? (
-          <p className="retro-meta" style={{ margin: 0 }}>
-            No theme matches that. Try another word, or pick a different category.
-          </p>
+          <div className="theme-empty" role="status">
+            <b>No themes found.</b>
+            <p className="retro-meta" style={{ margin: "3px 0 6px" }}>
+              Nothing matches{term.trim() ? <> “{term.trim()}”</> : null}
+              {facet !== "all" ? <> in {facetLabel(facet)}</> : null}. Try a
+              colour like <i>pink</i>, a mood like <i>cozy</i>, or clear the
+              filters to see everything again.
+            </p>
+            <Btn small onClick={resetFilters}>
+              Show all {SITE_THEMES.length} themes
+            </Btn>
+          </div>
         ) : (
           <div className="theme-gallery">
             {shown.map((entry) => {
@@ -171,6 +241,15 @@ export default function Appearance() {
                     <p className="retro-meta" style={{ margin: 0 }}>
                       {entry.description}
                     </p>
+                    <div className="theme-card-colors" aria-hidden="true">
+                      {themePalette(entry)
+                        .slice(0, 5)
+                        .map((color) => (
+                          <span key={color} className="theme-color-chip">
+                            {color}
+                          </span>
+                        ))}
+                    </div>
                     <div className="theme-card-actions">
                       <Btn
                         small

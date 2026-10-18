@@ -43,6 +43,8 @@ const {
   isSiteThemeId,
 } = themes;
 const siteTheme = await import("@/lib/siteTheme");
+const themeSearch = await import("@/lib/themeSearch");
+const { THEME_FACETS, THEME_KEYWORDS, searchThemes, themePalette } = themeSearch;
 const themeCore = await import("@/convex/lib/themeCore");
 const { createHash } = await import("node:crypto");
 const { SITE_BODY_FONT } = themes;
@@ -563,29 +565,162 @@ test("the gallery shows every theme with a visual preview and the current one ma
   expect(container.textContent).not.toContain("linear-gradient");
 });
 
-test("categories and search narrow the list", () => {
-  const container = renderAppearance();
-
-  click(buttonWithText(container, "Neon") as Element);
-  const neonCards = [...container.querySelectorAll(".theme-card")];
-  const neonIds = neonCards.map((card) => card.querySelector(".theme-card-name")?.textContent);
-  expect(neonIds).toEqual(
-    SITE_THEMES.filter((entry) => entry.category === "Neon").map((entry) => entry.name),
-  );
-
-  click(buttonWithText(container, "All") as Element);
+function typeSearch(container: Element, value: string) {
   const input = container.querySelector("#theme-search") as HTMLInputElement;
   const setter = Object.getOwnPropertyDescriptor(
     dom.window.HTMLInputElement.prototype,
     "value",
   )?.set;
   act(() => {
-    setter?.call(input, "vapor");
+    setter?.call(input, value);
     input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
-  expect([...container.querySelectorAll(".theme-card")].length).toBe(1);
-  expect(container.textContent).toContain("Vaporwave");
+}
+
+function shownNames(container: Element) {
+  return [...container.querySelectorAll(".theme-card-name")].map((node) => node.textContent);
+}
+
+/* ---------------------- search metadata, no UI ---------------------- */
+
+test("every theme carries search metadata: keywords, palette and a filter", () => {
+  // the keyword map is the catalogue's roster, exactly
+  expect(Object.keys(THEME_KEYWORDS).sort()).toEqual(SITE_THEMES.map((t) => t.id).sort());
+
+  for (const entry of SITE_THEMES) {
+    expect(THEME_KEYWORDS[entry.id].length).toBeGreaterThanOrEqual(2);
+    // colours are read from what the theme really paints
+    const palette = themePalette(entry);
+    expect(palette.length).toBeGreaterThanOrEqual(2);
+    expect(palette.every((word) => /^[a-z]+$/.test(word))).toBe(true);
+  }
+
+  // every theme is discoverable by its own name, with no exception
+  for (const entry of SITE_THEMES) {
+    expect(searchThemes(entry.name).map((match) => match.id)).toContain(entry.id);
+  }
+
+  // no facet is empty or a catch-all, and every theme sits in one
+  for (const facet of THEME_FACETS) {
+    const hits = searchThemes("", facet.id);
+    if (facet.id === "all") expect(hits.length).toBe(SITE_THEMES.length);
+    else expect(hits.length).toBeGreaterThanOrEqual(4);
+  }
+  const filed = SITE_THEMES.filter((entry) => themeSearch.themeFacets(entry).length > 1);
+  expect(filed.length).toBe(SITE_THEMES.length);
+});
+
+test("search matches names, partials, aesthetics, colours and combinations", () => {
+  const ids = (query: string) => searchThemes(query).map((t) => t.id);
+
+  // exact and partial names
+  expect(ids("scenecore")).toEqual(["scenecore"]);
+  expect(ids("vaporwav")).toEqual(["vaporwave"]);
+  expect(ids("outrun")).toContain("synthwave");
+
+  // aesthetics that are not in any theme's title
+  expect(ids("scene queen")).toEqual(["scenecore"]);
+  expect(ids("screamo")).toContain("emo-myspace");
+  expect(ids("2000s emo")).toContain("emo-myspace");
+  expect(ids("riot grrrl")).toContain("indie-grunge");
+  expect(ids("dark webcore")).toEqual(["webcore"]);
+  expect(ids("glitchcore")).toEqual(["digital-glitch"]);
+  expect(ids("cyber goth")).toContain("mall-goth");
+  expect(ids("victorian goth")).toContain("gothic");
+
+  // colours, including two at once
+  const pink = ids("pink");
+  expect(pink).toContain("kawaii-internet");
+  expect(pink).toContain("sakura");
+  expect(pink).not.toContain("minimal");
+  const blackPink = ids("black and pink");
+  expect(blackPink).toContain("scenecore");
+  expect(blackPink).toContain("emo-myspace");
+  expect(blackPink).not.toContain("light");
+  expect(ids("purple")).toContain("dreamy-purple");
+  expect(ids("green")).toContain("forest");
+
+  // case, extra spaces and filler words do not matter
+  expect(ids("  PINK  ")).toEqual(pink);
+  expect(ids("the pink theme")).toEqual(pink);
+  expect(ids("and the").length).toBe(SITE_THEMES.length);
+  expect(ids("zzzz")).toEqual([]);
+
+  // a filter narrows the same query
+  const darkPink = searchThemes("pink", "dark");
+  expect(darkPink.length).toBeGreaterThan(0);
+  expect(darkPink.length).toBeLessThan(pink.length);
+  for (const entry of darkPink) {
+    expect(entry.mode).toBe("dark");
+    expect(pink).toContain(entry.id);
+  }
+});
+
+/* ------------------------- search in the gallery ------------------------- */
+
+test("the tab shows a working search bar and every category filter", () => {
+  const container = renderAppearance();
+
+  const input = container.querySelector("#theme-search") as HTMLInputElement;
+  expect(input.getAttribute("placeholder")).toBe("Search themes, aesthetics, colors…");
+  for (const facet of THEME_FACETS) {
+    expect(buttonWithText(container, facet.label)).toBeTruthy();
+  }
+
+  // the search sits above the gallery, where it can actually be seen
+  const markup = container.innerHTML;
+  expect(markup.indexOf('id="theme-search"')).toBeGreaterThan(-1);
+  expect(markup.indexOf('id="theme-search"')).toBeLessThan(markup.indexOf("theme-gallery"));
+  expect(markup.indexOf("Find a theme")).toBeLessThan(markup.indexOf("theme-gallery"));
+
+  // a category filter alone
+  click(buttonWithText(container, "Colorful & Neon") as Element);
+  expect(shownNames(container)).toEqual(searchThemes("", "neon").map((t) => t.name));
+  expect(container.textContent).toContain(`${searchThemes("", "neon").length} of`);
+
+  // and combined with a search term
+  typeSearch(container, "pink");
+  const combined = searchThemes("pink", "neon");
+  expect(shownNames(container)).toEqual(combined.map((t) => t.name));
+  expect(combined.length).toBeGreaterThan(0);
+  expect(combined.length).toBeLessThan(searchThemes("pink").length);
+
+  // clearing the search keeps the category, resetting shows everything
+  click(container.querySelector("[aria-label='Clear search']") as Element);
+  expect(shownNames(container)).toEqual(searchThemes("", "neon").map((t) => t.name));
+  click(buttonWithText(container, "All Themes") as Element);
+  expect(shownNames(container).length).toBe(SITE_THEMES.length);
+});
+
+test("search results update instantly, count themselves and can be applied", () => {
+  dom.window.localStorage.clear();
+  siteTheme.setSiteTheme("light");
+  sessionState = { isAuthenticated: true, siteTheme: "light" };
+  mutationArgs.clear();
+  const container = renderAppearance();
+
+  typeSearch(container, "vapor");
+  expect(shownNames(container)).toEqual(["Vaporwave"]);
   expect(container.textContent).toContain("1 of");
+  expect(container.textContent).toContain("1 theme matches");
+
+  // no reload needed: applying comes straight from the filtered list
+  click(buttonWithText(container.querySelector(".theme-card") as Element, "Apply theme") as Element);
+  expect(dom.window.document.documentElement.dataset.siteTheme).toBe("vaporwave");
+  expect(mutationArgs.get("profiles:setSiteTheme")).toEqual({ themeId: "vaporwave" });
+  // the indicator follows the theme, inside the filtered results
+  expect(container.querySelector(".theme-card.is-current")?.textContent).toContain("Vaporwave");
+
+  // an empty result explains itself and offers the way back
+  typeSearch(container, "zzzzzz");
+  expect(container.querySelectorAll(".theme-card").length).toBe(0);
+  expect(container.textContent).toContain("No themes found");
+  const reset = [...container.querySelectorAll("button")].find((button) =>
+    (button.textContent ?? "").includes("Show all"),
+  ) as Element;
+  click(reset);
+  expect(container.querySelectorAll(".theme-card").length).toBe(SITE_THEMES.length);
+  expect((container.querySelector("#theme-search") as HTMLInputElement).value).toBe("");
 });
 
 test("applying a theme changes the site at once and saves it to the account", () => {

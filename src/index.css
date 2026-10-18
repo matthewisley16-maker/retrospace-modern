@@ -1371,6 +1371,93 @@
     align-items: center;
     margin-bottom: 6px;
   }
+  /* the search bar: one bold field, its own clear button, room to breathe */
+  .theme-search {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    margin-bottom: 7px;
+    flex-wrap: wrap;
+  }
+  .theme-search-label {
+    display: flex;
+    align-items: center;
+    padding: 0 7px;
+    font-weight: bold;
+    background: var(--site-title-bg, #003366);
+    color: var(--site-title-text, #ffffff);
+    border: 1px solid var(--site-border, #6699cc);
+    border-radius: var(--site-radius, 0px);
+  }
+  .theme-search-input {
+    flex: 1 1 260px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    font-size: 12px;
+    background: var(--site-input-bg, #ffffff);
+    color: var(--site-input-text, #000000);
+    border: 1px solid var(--site-input-border, #6699cc);
+    border-radius: var(--site-radius, 0px);
+  }
+  .theme-search-input:focus-visible {
+    outline: 2px solid var(--site-focus, #003366);
+    outline-offset: 1px;
+  }
+  .theme-search-input::placeholder {
+    color: var(--site-muted, #666666);
+    opacity: 1;
+  }
+  .theme-search-clear {
+    flex: 0 0 auto;
+    cursor: pointer;
+    font: inherit;
+    font-weight: bold;
+    padding: 0 9px;
+    background: var(--site-btn-bg, #eeeeee);
+    color: var(--site-btn-text, #000000);
+    border: 1px solid var(--site-btn-border, #999999);
+    border-radius: var(--site-radius, 0px);
+  }
+  .theme-search-clear:hover,
+  .theme-search-clear:focus-visible {
+    background: var(--site-btn-hover-bg, #dddddd);
+    color: var(--site-btn-hover-text, #000000);
+  }
+  .theme-filter-chip {
+    border-radius: var(--site-radius, 0px);
+  }
+  .theme-search-status {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 2px;
+  }
+  .theme-search-status .retro-btn {
+    margin-left: auto;
+  }
+  .theme-card-colors {
+    display: flex;
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .theme-color-chip {
+    font-size: 9px;
+    line-height: 1.5;
+    padding: 0 4px;
+    background: var(--site-tag-bg, #eef2f7);
+    color: var(--site-tag-text, #33506f);
+    border: 1px solid var(--site-tag-border, #b9cbe0);
+    border-radius: calc(var(--site-radius, 0px) / 2);
+  }
+  .theme-empty {
+    background: var(--site-surface-alt, #f7f7f7);
+    border: 1px dashed var(--site-border, #6699cc);
+    border-radius: var(--site-radius, 0px);
+    padding: 10px;
+  }
   .theme-gallery {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
