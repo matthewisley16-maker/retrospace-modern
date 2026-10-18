@@ -23,6 +23,7 @@ import {
   type ThemeSettings,
 } from "./lib/themeCore";
 import { resolvePlaylist, resolveProfileSong } from "./lib/music";
+import { removeBanner, saveBanner } from "./lib/profileAssets";
 import {
   addLibraryTrack,
   clearProfileSongFor,
@@ -597,18 +598,7 @@ export const setBannerFromStorage = mutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     const me = await requireProfile(ctx);
-    const url = await ctx.storage.getUrl(storageId);
-    if (!url) throw new Error("That upload could not be read back.");
-
-    const settings = normalizeSettings(me.themeSettings ?? defaultSettings());
-    settings.banner.imageUrl = url;
-    await ctx.db.patch(me._id, {
-      bannerUrl: url,
-      themeSettings: settings,
-      themeCss: buildThemeCss(settings, settings.advancedCss),
-      lastActiveAt: Date.now(),
-    });
-    return { url, settings };
+    return await saveBanner(ctx, me, storageId);
   },
 });
 
@@ -617,15 +607,7 @@ export const clearBanner = mutation({
   args: {},
   handler: async (ctx) => {
     const me = await requireProfile(ctx);
-    const settings = normalizeSettings(me.themeSettings ?? defaultSettings());
-    settings.banner.imageUrl = "";
-    await ctx.db.patch(me._id, {
-      bannerUrl: undefined,
-      themeSettings: settings,
-      themeCss: buildThemeCss(settings, settings.advancedCss),
-      lastActiveAt: Date.now(),
-    });
-    return { cleared: true };
+    return await removeBanner(ctx, me);
   },
 });
 
