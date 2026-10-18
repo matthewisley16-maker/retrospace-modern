@@ -57,6 +57,15 @@ const SORTS = [
   { value: "updated", label: "recently updated" },
 ];
 
+/** The two shelves of the gallery: member layouts and the site's own. */
+const LAYOUT_SOURCES = [
+  { id: "all", label: "All layouts" },
+  { id: "community", label: "Community made" },
+  { id: "site", label: "Site made" },
+] as const;
+
+type LayoutSource = (typeof LAYOUT_SOURCES)[number]["id"];
+
 function ThemeCard({
   theme,
   onLike,
@@ -143,11 +152,14 @@ export default function Themes() {
   const [params] = useSearchParams();
   const [category, setCategory] = useState("all");
   const [sort, setSort] = useState("trending");
+  const [source, setSource] = useState<LayoutSource>("all");
   // the search box follows ?q= until the member types their own words
   const [termDraft, setTermDraft] = useState<string | null>(null);
   const term = termDraft ?? params.get("q") ?? "";
-  const themes = useQuery(api.themes.gallery, { category, sort, term, limit: 24 });
+  const themes = useQuery(api.themes.gallery, { category, sort, term, source, limit: 24 });
   const counts = useQuery(api.themes.categories);
+  const sourceCounts = useQuery(api.themes.sources);
+  const sourceLabel = LAYOUT_SOURCES.find((option) => option.id === source)?.label;
   const toggleLike = useMutation(api.themes.toggleLike);
   const toggleFavorite = useMutation(api.themes.toggleFavorite);
   const { busy, error, run } = useSubmit();
@@ -158,8 +170,9 @@ export default function Themes() {
         <div>
           <h1>Layout gallery</h1>
           <p className="retro-meta" style={{ margin: 0 }}>
-            {themes ? `${themes.length} layouts` : "loading"} · install any of
-            them, then make it yours. Credit stays with the creator.
+            {themes ? `${themes.length} layouts` : "loading"}
+            {source !== "all" ? ` · ${sourceLabel?.toLowerCase()}` : ""} · install
+            any of them, then make it yours. Credit stays with the creator.
           </p>
         </div>
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -185,6 +198,25 @@ export default function Themes() {
           <span>Find a look</span>
         </div>
         <div className="retro-box-body">
+          <div
+            className="theme-gallery-groups"
+            role="group"
+            aria-label="Layout source"
+            style={{ marginBottom: 5 }}
+          >
+            {LAYOUT_SOURCES.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={`theme-gallery-chip${source === option.id ? " is-active" : ""}`}
+                aria-pressed={source === option.id}
+                onClick={() => setSource(option.id)}
+              >
+                {option.label}
+                <span>{sourceCounts ? sourceCounts[option.id] : "…"}</span>
+              </button>
+            ))}
+          </div>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             <TextInput
               value={term}
@@ -221,7 +253,7 @@ export default function Themes() {
         <Loading what="layouts" />
       ) : themes.length === 0 ? (
         <Empty>
-          Nothing matched. Try “all categories”, or{" "}
+          Nothing matched. Try “all categories” or “all layouts”, or{" "}
           <Link to="/editor">make the first one</Link>.
         </Empty>
       ) : (

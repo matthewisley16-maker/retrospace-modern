@@ -19,7 +19,11 @@ export default function Home() {
   const activity = useQuery(api.friends.activity);
   const recommendations = useQuery(api.profiles.recommendations);
   const bulletins = useQuery(api.interactions.bulletins, { limit: 5 });
-  const themes = useQuery(api.themes.gallery, { sort: "popular", limit: 3 });
+  const themes = useQuery(api.themes.gallery, {
+    sort: "popular",
+    source: "community",
+    limit: 3,
+  });
   const groups = useQuery(api.content.groups, {});
   const events = useQuery(api.content.events);
 

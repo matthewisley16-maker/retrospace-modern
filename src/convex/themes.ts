@@ -149,14 +149,26 @@ function summarize(
   };
 }
 
+/**
+ * The gallery has two shelves: layouts written by members, and the site's own
+ * starter layouts (which carry a `curator` and belong to no account).
+ */
+export type LayoutSource = "all" | "community" | "site";
+
+/** Which shelf a published layout belongs on. */
+export function layoutSource(theme: { curator?: string }): Exclude<LayoutSource, "all"> {
+  return theme.curator ? "site" : "community";
+}
+
 export const gallery = query({
   args: {
     category: v.optional(v.string()),
     sort: v.optional(v.string()),
     term: v.optional(v.string()),
+    source: v.optional(v.string()),
     limit: v.optional(v.number()),
   },
-  handler: async (ctx, { category, sort, term, limit }) => {
+  handler: async (ctx, { category, sort, term, source, limit }) => {
     const viewer = await currentProfile(ctx);
     const rows = await ctx.db
       .query("themes")
@@ -167,6 +179,9 @@ export const gallery = query({
     let filtered = rows;
     if (category && category !== "all") {
       filtered = filtered.filter((theme) => theme.category === category);
+    }
+    if (source === "community" || source === "site") {
+      filtered = filtered.filter((theme) => layoutSource(theme) === source);
     }
     if (needle) {
       filtered = filtered.filter(
@@ -247,6 +262,24 @@ export const categories = query({
       category,
       count: counts.get(category) ?? 0,
     }));
+  },
+});
+
+/** Published layout counts for the two gallery shelves. */
+export const sources = query({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db
+      .query("themes")
+      .withIndex("by_gallery", (q) => q.eq("published", true))
+      .collect();
+    let community = 0;
+    let site = 0;
+    for (const theme of rows) {
+      if (layoutSource(theme) === "site") site += 1;
+      else community += 1;
+    }
+    return { all: rows.length, community, site };
   },
 });
 
