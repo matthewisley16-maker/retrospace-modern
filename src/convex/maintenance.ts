@@ -482,3 +482,69 @@ export const recountThemeStats = internalMutation({
     return { themes: themes.length, report };
   },
 });
+
+/**
+ * Removes guest accounts left behind by the old "continue as guest" flow:
+ * anonymous auth users, any profile row they created, their auth sessions and
+ * the rate-limit rows keyed to them. Email accounts and content from real
+ * members are never touched. CLI-only — nothing in the app calls this.
+ */
+export const purgeAnonymousAccounts = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const users = await ctx.db.query("users").collect();
+    const anonIds = new Set(
+      users
+        .filter((user) => user.isAnonymous === true)
+        .map((user) => String(user._id)),
+    );
+    if (anonIds.size === 0) {
+      return { users: 0, profiles: 0, sessions: 0, notifications: 0, rateLimits: 0 };
+    }
+
+    const profiles = await ctx.db.query("profiles").collect();
+    const guestProfiles = profiles.filter((profile) =>
+      anonIds.has(String(profile.userId)),
+    );
+    const profileIds = new Set(guestProfiles.map((profile) => String(profile._id)));
+
+    const notifications = (await ctx.db.query("notifications").collect()).filter(
+      (row) =>
+        profileIds.has(String(row.profileId)) ||
+        (row.actorProfileId !== undefined &&
+          profileIds.has(String(row.actorProfileId))),
+    );
+    await deleteRows(notifications, ctx);
+
+    const rateLimits = (await ctx.db.query("rateLimits").collect()).filter(
+      (row) =>
+        [...profileIds].some((id) => String(row.key).includes(id)) ||
+        [...anonIds].some((id) => String(row.key).includes(id)),
+    );
+    await deleteRows(rateLimits, ctx);
+
+    const sessions = (await ctx.db.query("authSessions").collect()).filter(
+      (row) => anonIds.has(String(row.userId)),
+    );
+    const sessionIds = new Set(sessions.map((row) => String(row._id)));
+    await deleteRows(sessions, ctx);
+
+    const refreshTokens = (
+      await ctx.db.query("authRefreshTokens").collect()
+    ).filter((row) => sessionIds.has(String(row.sessionId)));
+    await deleteRows(refreshTokens, ctx);
+
+    await deleteRows(guestProfiles, ctx);
+
+    const anonUsers = users.filter((user) => anonIds.has(String(user._id)));
+    await deleteRows(anonUsers, ctx);
+
+    return {
+      users: anonUsers.length,
+      profiles: guestProfiles.length,
+      sessions: sessions.length + refreshTokens.length,
+      notifications: notifications.length,
+      rateLimits: rateLimits.length,
+    };
+  },
+});

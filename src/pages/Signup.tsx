@@ -60,17 +60,9 @@ function SignupInner() {
   }
 
   async function guest() {
-    const signedIn = await run(() => signIn("anonymous"));
-    if (signedIn === undefined) return;
-    await run(() =>
-      ensure({
-        username: usernameOk
-          ? username
-          : `guest${Math.floor(Math.random() * 90000) + 10000}`,
-        displayName: displayName || "Guest",
-      }),
-    );
-    navigate("/me", { replace: true });
+    // Browsing is open to everyone. No session is started and no account row
+    // is written — a profile only exists once the email flow completes.
+    navigate("/browse", { replace: true });
   }
 
   return (
@@ -178,7 +170,7 @@ function SignupInner() {
                 {busy ? "Creating your account…" : "Create my profile"}
               </Btn>{" "}
               <Btn onClick={guest} disabled={busy}>
-                Just let me in as a guest
+                Just browse for now
               </Btn>
             </form>
           ) : (
@@ -218,8 +210,9 @@ function SignupInner() {
             <li>Publish your layout for other members to use</li>
           </ul>
           <p className="retro-meta" style={{ marginBottom: 0 }}>
-            Already a member? <Link to="/login">Log in here</Link>. Guest
-            accounts work immediately and can add an email later.
+            Already a member? <Link to="/login">Log in here</Link>. Not ready
+            yet? Everything is browsable first — profiles, layouts and previews —
+            and nothing is saved until you finish signing up.
           </p>
         </Box>
         <Box title="House rules">

@@ -62,9 +62,10 @@ export default function Profile() {
   const isOwner = Boolean(result?.isOwner);
 
   useEffect(() => {
-    if (!handle || isOwner) return;
+    // guests browse read-only: only signed-in members record a profile view
+    if (!handle || isOwner || !session.isAuthenticated) return;
     void addView({ handle }).catch(() => undefined);
-  }, [handle, isOwner, addView]);
+  }, [handle, isOwner, addView, session.isAuthenticated]);
 
   if (result === undefined) return <Loading what="profile" />;
 

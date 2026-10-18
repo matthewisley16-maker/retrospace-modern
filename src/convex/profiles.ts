@@ -82,6 +82,11 @@ export const ensure = mutation({
     const authId = await getAuthUserId(ctx);
     if (!authId) throw new Error("Sign in first to create your profile.");
     const user = await ctx.db.get(authId);
+    if (user?.isAnonymous) {
+      throw new Error(
+        "Browsing never needs an account. Finish the sign-up form with your email address when you are ready to post.",
+      );
+    }
 
     const fallbackName =
       user?.name ?? user?.email?.split("@")[0] ?? "new member";
@@ -296,7 +301,10 @@ export const addView = mutation({
     const profile = await findByHandle(ctx, handle);
     if (!profile) return null;
     const viewer = await currentProfile(ctx);
-    const viewerKey = viewer ? String(viewer._id) : "anon";
+    // Guests browse read-only: a page view from a signed-out visitor never
+    // writes to the database.
+    if (!viewer) return profile.profileViews ?? 0;
+    const viewerKey = String(viewer._id);
     const hourBucket = Math.floor(Date.now() / 3600000);
     const key = `view:${profile._id}:${viewerKey}:${hourBucket}`;
     const existing = await ctx.db

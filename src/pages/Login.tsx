@@ -43,9 +43,8 @@ function LoginInner() {
   }
 
   async function guest() {
-    const result = await run(() => signIn("anonymous"));
-    // a guest still needs to pick a username on the sign-up page
-    if (result !== undefined) navigate("/signup", { replace: true });
+    // guests browse with no session and no account — nothing is written
+    navigate("/browse", { replace: true });
   }
 
   return (
@@ -81,7 +80,7 @@ function LoginInner() {
                   {busy ? "Sending code…" : "Send my sign-in code"}
                 </Btn>{" "}
                 <Btn onClick={guest} disabled={busy}>
-                  Skip it — continue as guest
+                  Skip it — browse as a guest
                 </Btn>
               </div>
             </form>
@@ -124,15 +123,16 @@ function LoginInner() {
             <li>Use the AI profile designer</li>
           </ul>
           <p className="retro-meta" style={{ marginBottom: 0 }}>
-            No password to remember: we email you a code. Guests can look
-            around, but their profile lives on this device only.
+            No password to remember: we email you a code. Anyone can look
+            around the site first — an account is only needed when you want to
+            post, comment or publish.
           </p>
         </Box>
         <Box title="Trouble signing in?">
           <p style={{ marginTop: 0 }} className="retro-meta">
             Codes can take a minute to arrive. Check the spam folder too. Still
-            stuck? Use the guest option — you can add an email later from your
-            account settings.
+            stuck? Browse as a guest for now — signing up is always there when
+            you want it.
           </p>
           <Link to="/learn">New to all of this? Read the beginner guide →</Link>
         </Box>
