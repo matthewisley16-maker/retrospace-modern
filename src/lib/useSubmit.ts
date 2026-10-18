@@ -1,14 +1,8 @@
 import { useState } from "react";
 
-export function cleanError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return message
-    .replace(/^Uncaught Error:\s*/i, "")
-    .replace(/^Server Error\s*/i, "")
-    .replace(/\[Request ID:[^\]]+\]\s*/i, "")
-    .replace(/^Error:\s*/i, "")
-    .trim();
-}
+import { cleanError } from "./cleanError";
+
+export { cleanError };
 
 export function useSubmit() {
   const [busy, setBusy] = useState(false);

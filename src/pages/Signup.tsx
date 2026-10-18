@@ -11,8 +11,13 @@ import { MOOD_EMOTICONS, SCENE_CHOICES, sceneLabel } from "@/lib/format";
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 
 function SignupInner() {
-  const { signIn, isAuthenticated, profile } = useSession();
-  const { createProfile, busy: setupBusy, error: setupError } = useProfileSetup();
+  const { signIn, signOut, isAuthenticated, profile } = useSession();
+  const {
+    createProfile,
+    busy: setupBusy,
+    error: setupError,
+    staleSession,
+  } = useProfileSetup();
   const updateProfile = useMutation(api.profiles.update);
   const navigate = useNavigate();
   const [step, setStep] = useState<"details" | "code">("details");
@@ -196,9 +201,27 @@ function SignupInner() {
                   style={{ width: 120, letterSpacing: 3 }}
                 />
               </Field>
-              {error ? <Notice>{error}</Notice> : null}
-              <Btn type="submit" variant="primary" disabled={busy || code.length < 6}>
-                {busy ? "Finishing up…" : "Create my profile"}
+              {error || setupError ? (
+                <Notice>{error ?? setupError}</Notice>
+              ) : null}
+              {staleSession ? (
+                <p>
+                  <Btn
+                    disabled={busy || setupBusy}
+                    onClick={() => {
+                      void signOut().then(() => setStep("details"));
+                    }}
+                  >
+                    Sign out and start again
+                  </Btn>
+                </p>
+              ) : null}
+              <Btn
+                type="submit"
+                variant="primary"
+                disabled={busy || setupBusy || code.length < 6}
+              >
+                {busy || setupBusy ? "Finishing up…" : "Create my profile"}
               </Btn>{" "}
               <Btn onClick={() => setStep("details")}>Go back</Btn>
             </form>

@@ -69,7 +69,14 @@ export const current = query({
   },
 });
 
-/** Creates the profile for the signed-in account on first visit. */
+/**
+ * Creates the profile for the signed-in account on first visit.
+ *
+ * "No identity on this request" is reported as `{ ok: false, reason:
+ * "signed-out" }` rather than thrown: right after sign-in the client can fire
+ * this before the fresh token has reached the server, and that is a normal
+ * moment in sign-up, not a server error. The client retries it.
+ */
 export const ensure = mutation({
   args: {
     username: v.optional(v.string()),
@@ -77,15 +84,20 @@ export const ensure = mutation({
   },
   handler: async (ctx, args) => {
     const existing = await currentProfile(ctx);
-    if (existing) return existing._id;
+    if (existing) return { ok: true as const, profileId: existing._id };
 
     const authId = await getAuthUserId(ctx);
-    if (!authId) throw new Error("Sign in first to create your profile.");
+    if (!authId) return { ok: false as const, reason: "signed-out" as const };
+
     const user = await ctx.db.get(authId);
-    if (user?.isAnonymous) {
-      throw new Error(
-        "Browsing never needs an account. Finish the sign-up form with your email address when you are ready to post.",
-      );
+    if (!user) return { ok: false as const, reason: "signed-out" as const };
+    if (user.isAnonymous) {
+      return {
+        ok: false as const,
+        reason: "guest" as const,
+        message:
+          "Browsing never needs an account. Finish the sign-up form with your email address when you are ready to post.",
+      };
     }
 
     const fallbackName =
@@ -122,7 +134,7 @@ export const ensure = mutation({
       themeSettings: settings,
       themeCss: buildThemeCss(settings),
     });
-    return id;
+    return { ok: true as const, profileId: id };
   },
 });
 

@@ -1,0 +1,17 @@
+{
+  "name": "RetroSpace — a place for friends",
+  "short_name": "RetroSpace",
+  "description": "Classic 2006-style profiles you can decorate, Top 8 friends, comments, mail, music and a community layout library.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e5e5e5",
+  "theme_color": "#003366",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

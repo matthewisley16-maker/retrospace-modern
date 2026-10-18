@@ -17,8 +17,8 @@ export function RequireUser({
   title?: string;
   description?: string;
 }) {
-  const { isLoading, isAuthenticated, profile } = useSession();
-  const { createProfile, busy, error } = useProfileSetup();
+  const { isLoading, isAuthenticated, profile, signOut } = useSession();
+  const { createProfile, busy, error, staleSession } = useProfileSetup();
   const location = useLocation();
   const attempted = useRef(false);
 
@@ -64,16 +64,30 @@ export function RequireUser({
           <div style={{ padding: 4 }}>
             <p style={{ marginTop: 0 }}>{error}</p>
             <p>
-              <Btn
-                variant="primary"
-                disabled={busy}
-                onClick={() => {
-                  attempted.current = true;
-                  void createProfile();
-                }}
-              >
-                {busy ? "Trying again…" : "Try again"}
-              </Btn>{" "}
+              {staleSession ? (
+                <Btn
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    void signOut().then(() => {
+                      attempted.current = false;
+                    });
+                  }}
+                >
+                  Sign out and log in again
+                </Btn>
+              ) : (
+                <Btn
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    attempted.current = true;
+                    void createProfile();
+                  }}
+                >
+                  {busy ? "Trying again…" : "Try again"}
+                </Btn>
+              )}{" "}
               <Link to="/signup" className="retro-btn">
                 Create a profile
               </Link>{" "}
