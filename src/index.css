@@ -1531,6 +1531,14 @@
     color: inherit;
     opacity: 0.9;
   }
+  .editor-bg-thumb {
+    width: 76px;
+    height: 48px;
+    object-fit: cover;
+    border: 1px solid var(--site-border, #6699cc);
+    background: var(--site-surface-alt, #f7f7f7);
+    flex: 0 0 auto;
+  }
   .editor-preview {
     border: 1px solid var(--site-border, #6699cc);
     background: var(--site-page-bg, #e5e5e5);

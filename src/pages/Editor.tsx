@@ -280,6 +280,8 @@ export default function Editor() {
   const setAvatarFromStorage = useMutation(api.profiles.setAvatarFromStorage);
   const setBannerFromStorage = useMutation(api.profiles.setBannerFromStorage);
   const clearBanner = useMutation(api.profiles.clearBanner);
+  const setBackgroundFromStorage = useMutation(api.profiles.setBackgroundFromStorage);
+  const clearBackground = useMutation(api.profiles.clearBackground);
   const addPlaylistTrack = useMutation(api.profiles.addPlaylistTrack);
   const setProfileSong = useMutation(api.profiles.setProfileSong);
   const clearProfileSong = useMutation(api.profiles.clearProfileSong);
@@ -937,8 +939,9 @@ export default function Editor() {
   /**
    * Uploads the chosen file to Convex storage and drops it straight into the
    * layout — background, banner, decoration or the profile picture itself.
-   * The banner is written to the profile immediately: a preview-only upload
-   * was the reason uploading a banner used to look like it did nothing.
+   * The banner and background are written to the profile immediately: a
+   * preview-only upload was the reason uploading one used to look like it did
+   * nothing after a refresh.
    */
   async function uploadPicture(file: File, target: PictureTarget) {
     const problem = imageFileProblem(file);
@@ -972,6 +975,21 @@ export default function Editor() {
         setOk("Banner uploaded and saved — it is on your profile now.");
         return;
       }
+      if (target === "background") {
+        const saved = await setBackgroundFromStorage({ storageId });
+        apply((settings) => ({
+          ...settings,
+          background: {
+            ...settings.background,
+            imageUrl: saved.url,
+            size: "cover",
+            repeat: "no-repeat",
+          },
+        }));
+        setSavedAt(Date.now());
+        setOk("Background picture uploaded and saved — it is on your profile now.");
+        return;
+      }
       const url = await uploadImage({ storageId });
       applyImage(url, target);
     } catch (err) {
@@ -980,6 +998,18 @@ export default function Editor() {
       setUploadBusy(false);
       setUploadPercent(null);
     }
+  }
+
+  /** Takes the uploaded background picture off the profile and the draft. */
+  function removeBackgroundPicture() {
+    void run(async () => {
+      await clearBackground({});
+      apply((settings) => ({
+        ...settings,
+        background: { ...settings.background, imageUrl: "" },
+      }));
+      setSavedAt(Date.now());
+    }, "Background picture removed from your profile.");
   }
 
   /** Uploads an audio file into the existing library and plays it on the profile. */
@@ -1347,6 +1377,46 @@ export default function Editor() {
                 }))
               }
             />
+            <div className="retro-subbox" style={{ marginBottom: 6 }}>
+              <b>Background picture</b>
+              <div className="retro-meta" style={{ marginBottom: 4 }}>
+                Upload a picture from this device. It is saved to your profile
+                as soon as the upload finishes — no URL needed.
+              </div>
+              {draft.background.imageUrl.startsWith("https://") ? (
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 5,
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    marginBottom: 4,
+                  }}
+                >
+                  <img
+                    className="editor-bg-thumb"
+                    src={draft.background.imageUrl}
+                    alt="Current background picture"
+                  />
+                  <span className="retro-meta" style={{ flex: "1 1 110px" }}>
+                    this picture is behind your boxes
+                  </span>
+                  <Btn small disabled={busy} onClick={removeBackgroundPicture}>
+                    remove picture
+                  </Btn>
+                </div>
+              ) : null}
+              <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+                <UploadButton
+                  label="Upload background picture"
+                  busy={uploadBusy}
+                  onPick={(file) => void uploadPicture(file, "background")}
+                />
+                {uploadBusy && uploadPercent !== null ? (
+                  <span className="retro-meta">uploading… {uploadPercent}%</span>
+                ) : null}
+              </div>
+            </div>
             <Field label="Tile or picture URL" hint="https://… or a CSS gradient">
               <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                 <TextInput
@@ -1371,18 +1441,6 @@ export default function Editor() {
                 </Btn>
               </div>
             </Field>
-            <div className="retro-subbox" style={{ marginBottom: 6 }}>
-              <b>Upload your own</b>
-              <div className="retro-meta" style={{ marginBottom: 3 }}>
-                A picture you own, or one you have permission to use. No URL
-                needed — pick the file and it becomes your background.
-              </div>
-              <UploadButton
-                label="Upload a picture"
-                busy={uploadBusy}
-                onPick={(file) => void uploadPicture(file, "background")}
-              />
-            </div>
             <Field label="How it repeats">
               <Select
                 value={draft.background.repeat}

@@ -36,7 +36,12 @@ function cleanProse(value: string, max: number): string {
   return hasHtmlMarkup(text) ? sanitizeProfileText(text) : text;
 }
 import { resolvePlaylist, resolveProfileSong } from "./lib/music";
-import { removeBanner, saveBanner } from "./lib/profileAssets";
+import {
+  removeBackground,
+  removeBanner,
+  saveBackground,
+  saveBanner,
+} from "./lib/profileAssets";
 import { SCENE_KEYS } from "../lib/scenes";
 import { isSiteThemeId } from "../lib/siteThemes";
 import {
@@ -683,6 +688,28 @@ export const clearBanner = mutation({
   handler: async (ctx) => {
     const me = await requireProfile(ctx);
     return await removeBanner(ctx, me);
+  },
+});
+
+/**
+ * Saves an uploaded background picture to the member's own layout and rebuilds
+ * the profile stylesheet, so the picture is visible immediately rather than
+ * living only in an unsaved editor draft.
+ */
+export const setBackgroundFromStorage = mutation({
+  args: { storageId: v.id("_storage") },
+  handler: async (ctx, { storageId }) => {
+    const me = await requireProfile(ctx);
+    return await saveBackground(ctx, me, storageId);
+  },
+});
+
+/** Removes the background picture from the member's layout. */
+export const clearBackground = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const me = await requireProfile(ctx);
+    return await removeBackground(ctx, me);
   },
 });
 

@@ -17,6 +17,8 @@ const IMAGE_TYPES = [
   "image/bmp",
 ];
 
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|avif|bmp)$/i;
+
 const AUDIO_TYPES = [
   "audio/mpeg",
   "audio/mp3",
@@ -36,10 +38,48 @@ function megabytes(bytes: number) {
   return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
 }
 
+const CONTENT_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  flac: "audio/flac",
+  webm: "audio/webm",
+};
+
+/**
+ * A browser that cannot tell us a file's type would otherwise upload a picture
+ * as `application/octet-stream`, which some browsers then refuse to paint as a
+ * CSS background. Infer the real type from the extension instead.
+ */
+export function contentTypeForFile(file: Blob): string {
+  const reported = file.type.toLowerCase();
+  if (reported && reported !== "application/octet-stream") return reported;
+  const name = "name" in file ? String((file as File).name ?? "") : "";
+  const extension = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
+  return CONTENT_TYPES[extension] ?? "application/octet-stream";
+}
+
 /** null when the file is fine, otherwise the sentence to show the member. */
 export function imageFileProblem(file: File): string | null {
   if (file.size === 0) return "That file is empty. Pick another picture.";
-  if (!IMAGE_TYPES.includes(file.type.toLowerCase())) {
+  const type = file.type.toLowerCase();
+  // Some browsers and file managers hand over a picture with an empty (or
+  // generic) type. Trust a supported extension rather than refusing to upload
+  // a file the member can plainly see.
+  const looksLikeImage =
+    IMAGE_TYPES.includes(type) ||
+    ((!type || type === "application/octet-stream") &&
+      IMAGE_EXTENSIONS.test(file.name));
+  if (!looksLikeImage) {
     return `${file.type || "That file type"} is not a picture we can show. Use PNG, JPG, WebP, GIF or AVIF.`;
   }
   if (file.size > MAX_IMAGE_BYTES) {
@@ -74,7 +114,7 @@ export function uploadToStorage(
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open("POST", uploadUrl, true);
-    request.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    request.setRequestHeader("Content-Type", contentTypeForFile(file));
 
     request.upload.onprogress = (event) => {
       if (onProgress && event.lengthComputable) {
