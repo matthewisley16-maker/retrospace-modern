@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   clean,
   cleanLine,
@@ -13,6 +13,7 @@ import {
   type ReadCtx,
 } from "./lib/util";
 import { publicCard } from "./profiles";
+import { rankRecipients } from "./lib/recipientSearch";
 
 async function decorate(
   ctx: ReadCtx,
@@ -32,6 +33,77 @@ async function decorate(
     other: other ? publicCard(other) : null,
   };
 }
+
+/**
+ * The member's real friends, from accepted friendship rows in either
+ * direction. Deleted profiles, self and anyone blocked either way are left
+ * out, so nothing here can suggest an account that must not be contacted.
+ */
+async function friendProfiles(
+  ctx: ReadCtx,
+  me: Doc<"profiles">,
+): Promise<Doc<"profiles">[]> {
+  const [outgoing, incoming] = await Promise.all([
+    ctx.db
+      .query("friendships")
+      .withIndex("by_from", (q) => q.eq("fromProfileId", me._id))
+      .collect(),
+    ctx.db
+      .query("friendships")
+      .withIndex("by_to", (q) => q.eq("toProfileId", me._id))
+      .collect(),
+  ]);
+
+  // older rows may only exist in one direction, so both are folded together
+  const ids = new Set<Id<"profiles">>();
+  for (const row of [...outgoing, ...incoming]) {
+    if (row.status !== "accepted") continue;
+    const other = row.fromProfileId === me._id ? row.toProfileId : row.fromProfileId;
+    if (other !== me._id) ids.add(other);
+  }
+
+  const [blockedByMe, blockedMe] = await Promise.all([
+    ctx.db
+      .query("blocks")
+      .withIndex("by_blocker", (q) => q.eq("blockerProfileId", me._id))
+      .collect(),
+    ctx.db
+      .query("blocks")
+      .withIndex("by_blocked", (q) => q.eq("blockedProfileId", me._id))
+      .collect(),
+  ]);
+  const blocked = new Set<Id<"profiles">>();
+  for (const row of blockedByMe) blocked.add(row.blockedProfileId);
+  for (const row of blockedMe) blocked.add(row.blockerProfileId);
+
+  const friends: Doc<"profiles">[] = [];
+  for (const id of ids) {
+    if (blocked.has(id)) continue;
+    const profile = await ctx.db.get(id);
+    if (profile) friends.push(profile);
+  }
+  return friends;
+}
+
+/**
+ * Live autocomplete for the message composer. Only real friends are returned;
+ * results react to friendship changes because this is a Convex query.
+ */
+export const searchRecipients = query({
+  args: { query: v.string(), limit: v.optional(v.number()) },
+  handler: async (ctx, { query: raw, limit }) => {
+    const me = await currentProfile(ctx);
+    if (!me) return [];
+
+    const friends = await friendProfiles(ctx, me);
+    return rankRecipients(friends, raw, limit ?? 12).map((profile) => ({
+      _id: profile._id,
+      handle: profile.handle,
+      displayName: profile.displayName,
+      avatarUrl: profile.avatarUrl ?? "",
+    }));
+  },
+});
 
 export const inbox = query({
   args: {},
@@ -97,11 +169,22 @@ export const markRead = mutation({
 });
 
 export const send = mutation({
-  args: { toHandle: v.string(), subject: v.string(), body: v.string() },
-  handler: async (ctx, { toHandle, subject, body }) => {
+  args: {
+    // the composer sends the picked account's id; `toHandle` stays for typed
+    // usernames, including replies to people who are not friends
+    toProfileId: v.optional(v.id("profiles")),
+    toHandle: v.optional(v.string()),
+    subject: v.string(),
+    body: v.string(),
+  },
+  handler: async (ctx, { toProfileId, toHandle, subject, body }) => {
     const me = await requireProfile(ctx);
     await rateLimit(ctx, `message:${me._id}`, 40, 60 * 60 * 1000);
-    const target = await findByHandle(ctx, toHandle);
+    const target = toProfileId
+      ? await ctx.db.get(toProfileId)
+      : toHandle
+        ? await findByHandle(ctx, toHandle)
+        : null;
     if (!target) throw new Error("We couldn't find that member.");
     if (target._id === me._id) throw new Error("You can't mail yourself. Write it down.");
     if (await isBlockedEitherWay(ctx, me._id, target._id)) {
@@ -155,15 +238,9 @@ export const recipients = query({
   handler: async (ctx) => {
     const me = await currentProfile(ctx);
     if (!me) return [];
-    const rows = await ctx.db
-      .query("friendships")
-      .withIndex("by_from", (q) => q.eq("fromProfileId", me._id))
-      .collect();
-    const out = [];
-    for (const row of rows.filter((entry) => entry.status === "accepted")) {
-      const profile = await ctx.db.get(row.toProfileId);
-      if (profile) out.push(publicCard(profile));
-    }
-    return out;
+    const friends = await friendProfiles(ctx, me);
+    return friends
+      .sort((a, b) => a.displayName.localeCompare(b.displayName))
+      .map((profile) => publicCard(profile));
   },
 });

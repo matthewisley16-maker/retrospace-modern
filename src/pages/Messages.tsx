@@ -13,11 +13,12 @@ import {
   TextInput,
   Tabs,
 } from "@/components/retro";
+import { RecipientPicker, type Recipient } from "@/components/RecipientPicker";
 import { timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
 import { useMutation, useQuery } from "convex/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 type MailItem = {
@@ -42,16 +43,42 @@ export default function Messages() {
 
   const inbox = useQuery(api.messages.inbox);
   const sent = useQuery(api.messages.sent);
-  const recipients = useQuery(api.messages.recipients);
+  const friends = useQuery(api.messages.recipients);
   const send = useMutation(api.messages.send);
   const markRead = useMutation(api.messages.markRead);
   const remove = useMutation(api.messages.remove);
   const { busy, error, ok, run } = useSubmit();
 
   const [openId, setOpenId] = useState<string | null>(null);
-  // the "to" field follows ?to= until the member types their own value
-  const [toDraft, setToDraft] = useState<string | null>(null);
-  const to = toDraft ?? toParam;
+
+  // Both the picked friend and the typed text remember which ?to= they belong
+  // to, so a new reply link starts fresh without resetting state in an effect.
+  const [choice, setChoice] = useState<{
+    forParam: string;
+    value: Recipient | null;
+  } | null>(null);
+  const [draftState, setDraftState] = useState<{
+    forParam: string;
+    text: string;
+  } | null>(null);
+
+  // Reply links open `?tab=compose&to=handle`. A friend's handle becomes a
+  // chip; anything else stays as typed text, so old reply links still work.
+  const replyRecipient = useMemo(() => {
+    if (!toParam || !friends) return null;
+    const wanted = toParam.trim().toLowerCase().replace(/^@+/, "");
+    return friends.find((friend) => friend.handle === wanted) ?? null;
+  }, [friends, toParam]);
+
+  const chosen = choice && choice.forParam === toParam ? choice.value : undefined;
+  const recipient = chosen === undefined ? replyRecipient : chosen;
+  const to =
+    draftState && draftState.forParam === toParam
+      ? draftState.text
+      : recipient
+        ? recipient.handle
+        : toParam;
+
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
 
@@ -95,20 +122,34 @@ export default function Messages() {
             onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
-                await send({ toHandle: to, subject, body });
+                const handle = to.trim().replace(/^@+/, "");
+                if (!recipient && !handle) {
+                  throw new Error("Choose who this message is going to.");
+                }
+                if (recipient) {
+                  await send({ toProfileId: recipient._id, subject, body });
+                } else {
+                  await send({ toHandle: handle, subject, body });
+                }
+                setChoice(null);
+                setDraftState(null);
                 setSubject("");
                 setBody("");
                 setParams({ tab: "sent" });
               }, "Message sent.");
             }}
           >
-            <Field label="To" hint="their username, without the @">
-              <TextInput
-                value={to}
-                onChange={(event) => setToDraft(event.target.value)}
-                placeholder="xX_vampireheart_Xx"
-                style={{ width: 240 }}
-                required
+            <Field label="To" hint="start typing a friend's name">
+              <RecipientPicker
+                value={recipient}
+                onChange={(next) => {
+                  setChoice({ forParam: toParam, value: next });
+                  setDraftState({ forParam: toParam, text: next ? next.handle : "" });
+                }}
+                draft={to}
+                onDraftChange={(next) =>
+                  setDraftState({ forParam: toParam, text: next })
+                }
               />
             </Field>
             <Field label="Subject">
@@ -136,23 +177,10 @@ export default function Messages() {
                 Back to inbox
               </BtnLink>
             </div>
-            {recipients && recipients.length > 0 ? (
-              <p className="retro-meta" style={{ marginBottom: 0 }}>
-                Friends you can mail:{" "}
-                {recipients.map((friend, index) => (
-                  <span key={friend._id}>
-                    {index > 0 ? " · " : ""}
-                    <button
-                      type="button"
-                      className="retro-linkish"
-                      onClick={() => setToDraft(friend.handle)}
-                    >
-                      {friend.displayName}
-                    </button>
-                  </span>
-                ))}
-              </p>
-            ) : null}
+            <p className="retro-meta" style={{ marginBottom: 0 }}>
+              Suggestions come from your friends. To mail someone else, type
+              their exact username.
+            </p>
           </form>
         </Box>
       ) : (
