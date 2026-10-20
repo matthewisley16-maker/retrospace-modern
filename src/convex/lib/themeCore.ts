@@ -48,9 +48,26 @@ export const themeSettingsValidator = v.object({
       v.literal("repeat-y"),
       v.literal("no-repeat"),
     ),
-    size: v.union(v.literal("auto"), v.literal("cover"), v.literal("contain")),
+    size: v.union(
+      v.literal("auto"),
+      v.literal("cover"),
+      v.literal("contain"),
+      /**
+       * The member's own width/height. `cover` and `contain` keep the picture's
+       * aspect ratio; `custom` stretches it to the two sliders.
+       */
+      v.literal("custom"),
+    ),
     attachment: v.union(v.literal("scroll"), v.literal("fixed")),
     position: v.string(),
+    /** Custom size width, as a percentage of the profile page (10–300). */
+    width: v.number(),
+    /** Custom size height, as a percentage of the profile page (10–300). */
+    height: v.number(),
+    /** 0 = left edge, 50 = centred, 100 = right edge. */
+    posX: v.number(),
+    /** 0 = top edge, 50 = centred, 100 = bottom edge. */
+    posY: v.number(),
     overlay: v.number(),
   }),
   colors: v.object({
@@ -437,6 +454,10 @@ export function defaultSettings(): ThemeSettings {
       size: "auto",
       attachment: "scroll",
       position: "left top",
+      width: 100,
+      height: 100,
+      posX: 0,
+      posY: 0,
       overlay: 0,
     },
     colors: {
@@ -2209,16 +2230,27 @@ export function applyPresetSettings(
   preset: Preset,
 ): ThemeSettings {
   const next = mergeSettings(defaultSettings(), preset.patch);
+  // the member's own picture always wins; a theme's texture is only used as a
+  // starting point when they have not chosen one. When the picture survives,
+  // so do the size and position they chose for it.
+  const keepsPicture = Boolean(base.background.imageUrl);
   return normalizeSettings({
     ...next,
     background: {
       ...next.background,
-      // the member's own picture always wins; a theme's texture is only used
-      // as a starting point when they have not chosen one
       imageUrl:
         base.background.imageUrl ||
         (preset.patch.background?.imageUrl as string | undefined) ||
         "",
+      ...(keepsPicture
+        ? {
+            size: base.background.size,
+            width: base.background.width,
+            height: base.background.height,
+            posX: base.background.posX,
+            posY: base.background.posY,
+          }
+        : {}),
     },
     banner: {
       ...next.banner,
@@ -2496,6 +2528,54 @@ function px(value: unknown, min: number, max: number, fallback: number) {
   return `${Math.min(max, Math.max(min, Math.round(n)))}px`;
 }
 
+/**
+ * The nine-way legacy labels, as the two 0–100 sliders. Anything unrecognised
+ * falls back to the top left, which is what the stylesheet used to do with a
+ * position it did not accept.
+ */
+export function backgroundPercents(position: unknown): { x: number; y: number } {
+  const [across = "", down = ""] = String(position ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/);
+  const xs: Record<string, number> = { left: 0, center: 50, right: 100 };
+  const ys: Record<string, number> = { top: 0, center: 50, bottom: 100 };
+  return { x: xs[across] ?? 0, y: ys[down] ?? 0 };
+}
+
+/** A finite number inside a range, or the fallback when it is not one. */
+function clampNumber(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+/**
+ * The `background-size` for the saved display mode. `custom` uses the member's
+ * two percentages — anything over 100% spills past the page edges and is
+ * clipped there, which is how the picture can be zoomed in without pushing the
+ * layout around or adding a scrollbar.
+ */
+function backgroundSizeCss(background: ThemeSettings["background"]): string {
+  if (background.size !== "custom") return background.size;
+  const width = clampNumber(background.width, 10, 300, 100);
+  const height = clampNumber(background.height, 10, 300, 100);
+  return `${width}% ${height}%`;
+}
+
+/** The fine positioning sliders, falling back to the old nine-way label. */
+function backgroundPositionCss(background: ThemeSettings["background"]): string {
+  const legacy = backgroundPercents(background.position);
+  const x = clampNumber(background.posX, 0, 100, legacy.x);
+  const y = clampNumber(background.posY, 0, 100, legacy.y);
+  return `${x}% ${y}%`;
+}
+
 function safePosition(value: unknown): string {
   const allowed = [
     "left top",
@@ -2597,7 +2677,7 @@ export function buildCss(settings: ThemeSettings): string {
   );
   if (bg) {
     push(
-      `.ms-profile .ms-page-bg { background-image: ${toCssImage(bg)}; background-repeat: ${s.background.repeat}; background-size: ${s.background.size}; background-attachment: ${s.background.attachment}; background-position: ${safePosition(s.background.position)}; }`,
+      `.ms-profile .ms-page-bg { background-image: ${toCssImage(bg)}; background-repeat: ${s.background.repeat}; background-size: ${backgroundSizeCss(s.background)}; background-attachment: ${s.background.attachment}; background-position: ${backgroundPositionCss(s.background)}; }`,
     );
   }
   push(
@@ -3285,6 +3365,20 @@ export function normalizeSettings(input: unknown): ThemeSettings {
     90,
     Math.max(0, Number(merged.background.overlay) || 0),
   );
+  merged.background.size = (["auto", "cover", "contain", "custom"] as const).includes(
+    merged.background.size as "custom",
+  )
+    ? merged.background.size
+    : base.background.size;
+  // Layouts saved before the sliders existed only carry a nine-way
+  // `position`; the numbers are derived from it once, so nothing they chose
+  // moves on its own after this update.
+  const rawBackground = ((raw.background ?? {}) as Record<string, unknown>) ?? {};
+  const legacy = backgroundPercents(merged.background.position);
+  merged.background.posX = clampNumber(rawBackground.posX, 0, 100, legacy.x);
+  merged.background.posY = clampNumber(rawBackground.posY, 0, 100, legacy.y);
+  merged.background.width = clampNumber(rawBackground.width, 10, 300, 100);
+  merged.background.height = clampNumber(rawBackground.height, 10, 300, 100);
   merged.colors = {
     text: safeColor(merged.colors.text, base.colors.text),
     heading: safeColor(merged.colors.heading, base.colors.heading),

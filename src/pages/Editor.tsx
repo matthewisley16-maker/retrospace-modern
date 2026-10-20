@@ -504,6 +504,40 @@ export default function Editor() {
     setDraft(next);
   }
 
+  // Dragging a slider fires dozens of changes. The preview follows every one of
+  // them, but undo steps back over the whole gesture instead of one tick.
+  const sliderBurst = useRef(0);
+
+  function slideBackground(patch: Partial<ThemeSettings["background"]>) {
+    const now = Date.now();
+    const freshGesture = now - sliderBurst.current > 700;
+    sliderBurst.current = now;
+    const next = normalizeSettings({
+      ...draft,
+      background: { ...draft.background, ...patch },
+    });
+    if (freshGesture) setHistory((current) => [...current.slice(-40), draft]);
+    setFuture([]);
+    setDraft(next);
+  }
+
+  /** Back to the stock background sizing, keeping the picture itself. */
+  function resetBackgroundSizing() {
+    const stock = defaultSettings().background;
+    sliderBurst.current = 0;
+    apply((settings) => ({
+      ...settings,
+      background: {
+        ...settings.background,
+        size: stock.size,
+        width: stock.width,
+        height: stock.height,
+        posX: stock.posX,
+        posY: stock.posY,
+      },
+    }));
+  }
+
   function undo() {
     const previous = history[history.length - 1];
     if (!previous) return;
@@ -1460,12 +1494,23 @@ export default function Editor() {
                 <option value="no-repeat">no repeat</option>
               </Select>
             </Field>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <label className="retro-label" style={{ margin: 0 }}>
-                Size
-                <br />
+            <div className="retro-subbox" style={{ marginBottom: 6 }}>
+              <b>Background Image Size</b>
+              {!draft.background.imageUrl ? (
+                <div className="retro-meta">
+                  Add a background picture above to see these controls at work.
+                </div>
+              ) : null}
+              <div className="retro-meta" style={{ marginBottom: 4 }}>
+                Cover fills the page and crops what spills over. Contain shows
+                the whole picture. Custom uses the width and height you pick —
+                a picture bigger than 100% spills past the page edges and is
+                clipped there, behind your boxes, so nothing else moves.
+              </div>
+              <Field label="Display mode">
                 <Select
                   value={draft.background.size}
+                  aria-label="Background display mode"
                   onChange={(event) =>
                     apply((settings) => ({
                       ...settings,
@@ -1476,34 +1521,67 @@ export default function Editor() {
                     }))
                   }
                 >
-                  <option value="auto">original size</option>
-                  <option value="cover">fill the page</option>
-                  <option value="contain">fit inside</option>
+                  <option value="cover">cover — fill the page, crop the edges</option>
+                  <option value="contain">contain — show the whole picture</option>
+                  <option value="custom">custom size — use the sliders</option>
+                  <option value="auto">original size — no scaling</option>
                 </Select>
-              </label>
-              <label className="retro-label" style={{ margin: 0 }}>
-                Position
-                <br />
-                <Select
-                  value={draft.background.position}
-                  onChange={(event) =>
-                    apply((settings) => ({
-                      ...settings,
-                      background: { ...settings.background, position: event.target.value },
-                    }))
-                  }
-                >
-                  <option value="left top">top left</option>
-                  <option value="center top">top centre</option>
-                  <option value="right top">top right</option>
-                  <option value="left center">middle left</option>
-                  <option value="center center">centre</option>
-                  <option value="right center">middle right</option>
-                  <option value="left bottom">bottom left</option>
-                  <option value="center bottom">bottom centre</option>
-                  <option value="right bottom">bottom right</option>
-                </Select>
-              </label>
+              </Field>
+              <Slider
+                label="Width"
+                value={draft.background.width}
+                min={10}
+                max={300}
+                suffix="%"
+                onChange={(value) => slideBackground({ width: value, size: "custom" })}
+              />
+              <Slider
+                label="Height"
+                value={draft.background.height}
+                min={10}
+                max={300}
+                suffix="%"
+                onChange={(value) => slideBackground({ height: value, size: "custom" })}
+              />
+              <div className="retro-meta" style={{ marginBottom: 4 }}>
+                100% is one page wide and tall. Moving either slider switches the
+                display mode to custom size. Cover and contain keep the
+                picture's aspect ratio; custom stretches it to your numbers.
+              </div>
+              <Slider
+                label="Horizontal position"
+                value={draft.background.posX}
+                min={0}
+                max={100}
+                suffix="%"
+                onChange={(value) => slideBackground({ posX: value })}
+              />
+              <Slider
+                label="Vertical position"
+                value={draft.background.posY}
+                min={0}
+                max={100}
+                suffix="%"
+                onChange={(value) => slideBackground({ posY: value })}
+              />
+              <div
+                style={{
+                  display: "flex",
+                  gap: 4,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  marginTop: 4,
+                }}
+              >
+                <Btn small onClick={resetBackgroundSizing}>
+                  Reset to Default
+                </Btn>
+                <span className="retro-meta">
+                  puts the size and position back, keeps the picture
+                </span>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <label className="retro-label" style={{ margin: 0 }}>
                 Scrolling
                 <br />
