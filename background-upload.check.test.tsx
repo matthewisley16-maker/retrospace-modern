@@ -39,6 +39,14 @@ function ctxWith(url: string | null) {
   };
 }
 
+type PatchedTheme = {
+  themeSettings: {
+    background: { imageUrl: string; color: string; repeat: string; size: string };
+    banner: { imageUrl: string };
+  };
+  themeCss: string;
+};
+
 function profileWith(settings: unknown) {
   return { _id: "profiles:me", themeSettings: settings } as never;
 }
@@ -59,7 +67,7 @@ test("an uploaded background is written to the profile and not just a draft", as
 
   expect(patches).toHaveLength(1);
   expect(patches[0].id).toBe("profiles:me");
-  const patch = patches[0].patch as { themeSettings: any; themeCss: string };
+  const patch = patches[0].patch as PatchedTheme;
 
   // the new picture is on the layout
   expect(patch.themeSettings.background.imageUrl).toBe(saved.url);
@@ -105,10 +113,30 @@ test("removing the background clears only the picture", async () => {
   const removed = await removeBackground(ctx as never, me);
   expect(removed.cleared).toBe(true);
 
-  const patch = patches[0].patch as { themeSettings: any; themeCss: string };
+  const patch = patches[0].patch as PatchedTheme;
   expect(patch.themeSettings.background.imageUrl).toBe("");
   expect(patch.themeSettings.background.color).toBe("#223344");
   expect(patch.themeCss).not.toContain(url);
+});
+
+test("a preset's gradient background can be removed like a photo", async () => {
+  const base = defaultSettings();
+  // presets keep their patterns in the same field as uploaded pictures
+  const pattern =
+    "radial-gradient(#2a1218 1px, transparent 1px), radial-gradient(#2a1218 1px, #150a0d 1px)";
+  const { ctx, patches } = ctxWith(STORAGE_HOST);
+  const me = profileWith({
+    ...base,
+    background: { ...base.background, color: "#150a0d", imageUrl: pattern },
+  });
+
+  const removed = await removeBackground(ctx as never, me);
+  expect(removed.cleared).toBe(true);
+
+  const patch = patches[0].patch as PatchedTheme;
+  expect(patch.themeSettings.background.imageUrl).toBe("");
+  expect(patch.themeSettings.background.color).toBe("#150a0d");
+  expect(patch.themeCss).not.toContain("radial-gradient(#2a1218");
 });
 
 test("an upload that cannot be read back is refused, not half-saved", async () => {
@@ -172,8 +200,16 @@ test("the background panel uploads, previews and removes the picture", async () 
   // the control is easy to find, and shows what is currently behind the boxes
   expect(editor).toContain("Upload background picture");
   expect(editor).toContain("editor-bg-thumb");
-  expect(editor).toContain("remove picture");
+  expect(editor).toContain("Remove background picture");
   expect(editor).toContain("uploading… {uploadPercent}%");
+
+  // presets store their patterns as gradients in the same field, so the
+  // remove control cannot be limited to https pictures or those layouts
+  // would have no way to get rid of the background at all
+  expect(editor).not.toContain('draft.background.imageUrl.startsWith("https://")');
+  expect(editor).toContain("backgroundIsPicture");
+  expect(editor).toContain("No background picture right now");
+  expect(editor).toContain("editor-bg-thumb-pattern");
 });
 
 test("the profile keeps showing the uploaded picture after a save", async () => {

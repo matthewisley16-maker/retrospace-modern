@@ -1539,6 +1539,11 @@
     background: var(--site-surface-alt, #f7f7f7);
     flex: 0 0 auto;
   }
+  /* presets store patterns as gradients, so the preview is painted, not loaded */
+  .editor-bg-thumb-pattern {
+    display: block;
+    background-size: auto;
+  }
   .editor-preview {
     border: 1px solid var(--site-border, #6699cc);
     background: var(--site-page-bg, #e5e5e5);

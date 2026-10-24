@@ -228,6 +228,17 @@ const MODE_START: Record<Mode, Panel> = {
   code: "css",
 };
 
+/**
+ * Whether a background value is something an <img> can show.
+ *
+ * The same field holds uploaded photos, pasted links and the CSS gradients
+ * presets use for their patterns, so the editor has to tell them apart before
+ * putting the value in a picture tag.
+ */
+function backgroundIsPicture(value: string) {
+  return /^(https?:|data:image\/|blob:|\/|\.{1,2}\/)/i.test(value.trim());
+}
+
 function ColorRow({
   label,
   value,
@@ -1188,6 +1199,9 @@ export default function Editor() {
       ? (selected as SectionKey)
       : null;
 
+  // whatever is behind the boxes: a photo, a link or a preset's gradient
+  const backgroundImage = draft.background.imageUrl.trim();
+
   const preview = (
     <div>
       <div className="editor-frame-bar">
@@ -1417,7 +1431,7 @@ export default function Editor() {
                 Upload a picture from this device. It is saved to your profile
                 as soon as the upload finishes — no URL needed.
               </div>
-              {draft.background.imageUrl.startsWith("https://") ? (
+              {backgroundImage ? (
                 <div
                   style={{
                     display: "flex",
@@ -1427,19 +1441,36 @@ export default function Editor() {
                     marginBottom: 4,
                   }}
                 >
-                  <img
-                    className="editor-bg-thumb"
-                    src={draft.background.imageUrl}
-                    alt="Current background picture"
-                  />
+                  {backgroundIsPicture(backgroundImage) ? (
+                    <img
+                      className="editor-bg-thumb"
+                      src={backgroundImage}
+                      alt="Current background picture"
+                    />
+                  ) : (
+                    // presets also store patterns and gradients here; show them
+                    // as they look instead of a broken picture
+                    <span
+                      className="editor-bg-thumb editor-bg-thumb-pattern"
+                      style={{ background: backgroundImage }}
+                      aria-hidden="true"
+                    />
+                  )}
                   <span className="retro-meta" style={{ flex: "1 1 110px" }}>
-                    this picture is behind your boxes
+                    {backgroundIsPicture(backgroundImage)
+                      ? "this picture is behind your boxes"
+                      : "this pattern is behind your boxes"}
                   </span>
                   <Btn small disabled={busy} onClick={removeBackgroundPicture}>
-                    remove picture
+                    Remove background picture
                   </Btn>
                 </div>
-              ) : null}
+              ) : (
+                <div className="retro-meta" style={{ marginBottom: 4 }}>
+                  No background picture right now — your background colour is
+                  showing.
+                </div>
+              )}
               <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
                 <UploadButton
                   label="Upload background picture"
