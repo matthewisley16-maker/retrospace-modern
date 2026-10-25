@@ -388,6 +388,108 @@ export const HOUSE_THEMES: HouseTheme[] = [
   },
 ];
 
+/**
+ * The face and soundtrack each official layout brings with it.
+ *
+ * The picture is one of the layout's own credited artworks (the site logo for
+ * the classic layout, which has none), and the song is a short original loop
+ * written for that layout's mood. Both travel to the profile that installs the
+ * layout, so a theme is a whole page rather than a colour scheme. The loops in
+ * `public/themes/` were synthesized for this site, so there is nothing to
+ * license and nothing to credit.
+ */
+const HOUSE_MEDIA: Record<
+  string,
+  { avatarUrl: string; song: { title: string; artist: string; file: string } }
+> = {
+  "house-classic-blue": {
+    avatarUrl: "/logo.svg",
+    song: { title: "Login Screen Serenade", artist: "The Modem Friends", file: "classic-blue.wav" },
+  },
+  "house-emo-heartbreak": {
+    avatarUrl: CREDIT.redRose.url,
+    song: { title: "Tears in the Hallway", artist: "Blackout Valentine", file: "emo-heartbreak.wav" },
+  },
+  "house-pink-glitter": {
+    avatarUrl: CREDIT.glitterTexture.url,
+    song: { title: "Glitter On Everything", artist: "Sugar Static", file: "pink-glitter.wav" },
+  },
+  "house-goth-lace": {
+    avatarUrl: CREDIT.stainedGlass.url,
+    song: { title: "Velvet Requiem", artist: "The Lace Choir", file: "goth-lace.wav" },
+  },
+  "house-neon-scene": {
+    avatarUrl: CREDIT.neonTokyo.url,
+    song: { title: "Kabukichō After Midnight", artist: "Neon Sisterhood", file: "neon-scene.wav" },
+  },
+  "house-y2k-checker": {
+    avatarUrl: CREDIT.checkerboard.url,
+    song: { title: "Dial-Up Superstar", artist: "Miss 56k", file: "y2k-checker.wav" },
+  },
+  "house-anime-butterflies": {
+    avatarUrl: CREDIT.butterflies.url,
+    song: {
+      title: "Butterfly Plate (Opening Theme)",
+      artist: "Hoshi Club",
+      file: "anime-butterflies.wav",
+    },
+  },
+  "house-kawaii-blossom": {
+    avatarUrl: CREDIT.cherryBlossom.url,
+    song: { title: "Sakura Sprinkle", artist: "Mochi Parade", file: "kawaii-blossom.wav" },
+  },
+  "house-indie-zine": {
+    avatarUrl: CREDIT.vinyl.url,
+    song: { title: "Xerox My Heart", artist: "The 45s", file: "indie-zine.wav" },
+  },
+  "house-grunge-scrapbook": {
+    avatarUrl: CREDIT.cassette.url,
+    song: { title: "Tape Hiss Lullaby", artist: "Scrapbook Static", file: "grunge-scrapbook.wav" },
+  },
+  "house-arcade-storm": {
+    avatarUrl: CREDIT.lightning.url,
+    song: { title: "Storm Level 8", artist: "Power-Up Kids", file: "arcade-storm.wav" },
+  },
+  "house-starry-romantic": {
+    avatarUrl: CREDIT.starryNight.url,
+    song: { title: "Slow Dance Under Stars", artist: "The Starry Waltz", file: "starry-romantic.wav" },
+  },
+};
+
+/** Where a bundled layout song lives; the files ship in `public/themes/`. */
+export function houseSongUrl(file: string): string {
+  return `/themes/${file}`;
+}
+
+/** The profile picture and songs an official layout installs. */
+export function houseAssets(theme: HouseTheme) {
+  const media = HOUSE_MEDIA[theme.key];
+  const avatarUrl = media?.avatarUrl ?? houseImageRefs(theme)[0] ?? "";
+  const songs = media
+    ? [
+        {
+          id: `u:${houseSongUrl(media.song.file)}`,
+          title: media.song.title,
+          artist: media.song.artist,
+          url: houseSongUrl(media.song.file),
+        },
+      ]
+    : [];
+  const first = songs[0];
+  return {
+    avatarUrl: avatarUrl || undefined,
+    playlist: songs.length ? songs : undefined,
+    profileSong: first
+      ? {
+          trackId: first.id,
+          title: first.title,
+          artist: first.artist,
+          url: first.url,
+        }
+      : undefined,
+  };
+}
+
 /** RetroSpace's own collection: every string is part of each theme's identity. */
 export function houseImageRefs(theme: HouseTheme): string[] {
   const urls = new Set<string>();

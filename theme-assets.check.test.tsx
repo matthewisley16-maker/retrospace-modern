@@ -12,6 +12,7 @@ import fs from "node:fs/promises";
 const { snapshotThemeAssets, themeAssetPatch, themeAssetsFor, resolveThemeSong } =
   await import("@/convex/lib/themeAssets");
 const { buildThemeCss, defaultSettings } = await import("@/convex/lib/themeCore");
+const { HOUSE_THEMES, houseAssets } = await import("@/convex/lib/houseThemes");
 const { sampleProfileHtml, SAMPLE_DATA } = await import("@/lib/sampleProfile");
 
 const STORAGE = "https://nautical-gnat-920.convex.cloud";
@@ -210,6 +211,55 @@ test("the layout's uploaded song is re-signed for playback", async () => {
   expect(song?.title).toBe("Ohio Is for Lovers");
 });
 
+/* ============ 2b. the site's own layouts bring their own media ============ */
+
+test("every official layout ships a picture and a playing song", async () => {
+  expect(HOUSE_THEMES.length).toBeGreaterThan(0);
+  for (const theme of HOUSE_THEMES) {
+    const assets = houseAssets(theme);
+    // the face: one of the layout's own credited pictures (or the site logo)
+    expect(assets.avatarUrl).toBeTruthy();
+    // the song: a real file in public/themes, with its own title and artist
+    expect(assets.playlist).toHaveLength(1);
+    const song = assets.playlist![0];
+    expect(song.title.length).toBeGreaterThan(2);
+    expect(song.artist.length).toBeGreaterThan(1);
+    expect(song.url.startsWith("/themes/")).toBe(true);
+    expect(assets.profileSong?.url).toBe(song.url);
+
+    // the bundled file is really there, and really six seconds of audio
+    const file = await fs.readFile(`public${song.url}`);
+    expect(file.subarray(0, 4).toString()).toBe("RIFF");
+    expect(file.subarray(8, 12).toString()).toBe("WAVE");
+    const sampleRate = file.readUInt32LE(24);
+    const dataBytes = file.readUInt32LE(40);
+    expect(sampleRate).toBe(16000);
+    expect(Math.round(dataBytes / (sampleRate * 2))).toBe(6);
+    // and it is not a silent file
+    let peak = 0;
+    for (let index = 44; index + 1 < file.length; index += 2) {
+      peak = Math.max(peak, Math.abs(file.readInt16LE(index)));
+    }
+    expect(peak).toBeGreaterThan(3000);
+  }
+});
+
+test("an official layout puts its picture and song on your profile", () => {
+  const starry = HOUSE_THEMES.find((theme) => theme.key === "house-starry-romantic")!;
+  const patch = themeAssetPatch(
+    { playlist: [], avatarUrl: "", profileSong: undefined } as never,
+    houseAssets(starry) as never,
+  ) as PatchRow & {
+    playlist: { url?: string; title: string }[];
+    songTitle?: string;
+    avatarUrl?: string;
+  };
+
+  expect(patch.avatarUrl).toContain("Van_Gogh");
+  expect(patch.playlist[0].url).toBe("/themes/starry-romantic.wav");
+  expect(patch.songTitle).toBe("Slow Dance Under Stars");
+});
+
 /* ===================== 3. what the gallery shows ===================== */
 
 test("the preview shows the layout's own face and plays its own song", () => {
@@ -242,6 +292,11 @@ test("publishing and installing are wired to the bundled assets", async () => {
   expect(themes).toContain("assets: await themeAssetsFor(ctx, theme),");
   // the detail query resolves the layout's own song for the preview
   expect(themes).toContain("song: await resolveThemeSong(ctx, bundled)");
+
+  // the official layouts are seeded with their picture and song, so the
+  // gallery has media to show and installing them changes more than colours
+  const house = await fs.readFile("src/convex/house.ts", "utf8");
+  expect(house).toContain("assets: houseAssets(theme)");
 });
 
 test("the gallery and detail page show what a layout brings", async () => {

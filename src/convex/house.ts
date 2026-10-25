@@ -2,6 +2,7 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import {
   CURATOR_NAME,
   HOUSE_THEMES,
+  houseAssets,
   houseCss,
   houseImageRefs,
   houseSettings,
@@ -23,6 +24,8 @@ function fieldsFor(theme: HouseTheme) {
     houseKey: theme.key,
     imageRefs: houseImageRefs(theme),
     imageCredits: theme.credits,
+    // the face and the song the layout brings to whoever installs it
+    assets: houseAssets(theme),
     isDemo: false,
     version: 1,
   };
