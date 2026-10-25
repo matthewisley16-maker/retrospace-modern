@@ -87,6 +87,17 @@ class ToolbarErrorBoundary extends React.Component<
   }
 }
 
+/**
+ * A page chunk that cannot be fetched means the tab is running an older index
+ * than the one the server has: every deploy renames the hashed files, so the
+ * old name answers with the HTML fallback and the browser refuses to run it.
+ * One reload picks up the current index (it is served must-revalidate), so the
+ * error heals itself instead of stranding the visitor on an error screen.
+ */
+const CHUNK_LOAD_ERROR =
+  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i;
+const CHUNK_RELOAD_KEY = "freeretro:chunk-reload";
+
 /** Hard guard so runtime errors never leave the preview as a blank page. */
 class RootErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -102,6 +113,23 @@ class RootErrorBoundary extends React.Component<
   }
   componentDidCatch(err: Error) {
     console.error("[Preview] Root crash:", err);
+    const message = err?.message ?? "";
+    if (!CHUNK_LOAD_ERROR.test(message)) return;
+    // at most one automatic reload every few seconds, so a genuinely broken
+    // deploy can never leave the tab reloading in a loop
+    let last = 0;
+    try {
+      last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? 0) || 0;
+    } catch {
+      // storage can be blocked; a reload is still worth one attempt
+    }
+    if (Date.now() - last < 15000) return;
+    try {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+    } catch {
+      // ignore
+    }
+    window.location.reload();
   }
   render() {
     if (this.state.hasError) {
@@ -125,7 +153,8 @@ class RootErrorBoundary extends React.Component<
               >
                 {this.state.stack}
               </pre>
-              <a href="/">Go back home</a>
+              <a href="/">Go back home</a>{" · "}
+              <a href={window.location.href}>Reload this page</a>
             </div>
           </div>
         </div>
