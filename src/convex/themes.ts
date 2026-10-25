@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   clean,
   cleanLine,
@@ -70,6 +70,13 @@ function cleanImageCredits(
 }
 import { publicCard } from "./profiles";
 import { THEME_CATEGORIES } from "./lib/themeCore";
+import {
+  resolveThemeSong,
+  snapshotThemeAssets,
+  themeAssetPatch,
+  themeAssetsFor,
+} from "./lib/themeAssets";
+import { resolvePlaylist } from "./lib/music";
 
 function assertCategory(value: string): ThemeCategory {
   if (!(THEME_CATEGORIES as readonly string[]).includes(value)) {
@@ -84,6 +91,7 @@ async function ownerCard(ctx: ReadCtx, ownerId: Id<"profiles"> | undefined) {
   const profile = await ctx.db.get(ownerId);
   return profile ? publicCard(profile) : null;
 }
+
 
 function summarize(
   theme: {
@@ -108,6 +116,8 @@ function summarize(
   },
   owner: ReturnType<typeof publicCard> | null,
   viewerFlags: { liked?: boolean; favorited?: boolean; installed?: boolean } = {},
+  /** the layout's bundled pictures and songs (see themeAssetsFor) */
+  assets?: Doc<"themes">["assets"],
 ) {
   // older house layouts predate the design tokens; normalising here gives the
   // gallery card the same complete theme the profile would receive
@@ -144,6 +154,18 @@ function summarize(
       decorations: previewSettings.decorations.slice(0, 12),
       effects: previewSettings.effects,
       design: previewSettings.design,
+    },
+    // the pictures and songs bundled with the layout, in the small shape a
+    // gallery card needs: its face, and what it will bring to your profile
+    assets: {
+      avatarUrl: assets?.avatarUrl ?? "",
+      song: assets?.profileSong
+        ? {
+            title: assets.profileSong.title,
+            artist: assets.profileSong.artist,
+          }
+        : null,
+      songCount: assets?.playlist?.length ?? 0,
     },
     owner,
     ...viewerFlags,
@@ -223,10 +245,15 @@ export const gallery = query({
     const out = [];
     for (const theme of capped) {
       out.push(
-        summarize(theme, await ownerCard(ctx, theme.ownerProfileId), {
-          liked: liked.has(String(theme._id)),
-          favorited: favorited.has(String(theme._id)),
-        }),
+        summarize(
+          theme,
+          await ownerCard(ctx, theme.ownerProfileId),
+          {
+            liked: liked.has(String(theme._id)),
+            favorited: favorited.has(String(theme._id)),
+          },
+          await themeAssetsFor(ctx, theme),
+        ),
       );
     }
     return out;
@@ -281,8 +308,18 @@ export const byId = query({
       .query("themeVersions")
       .withIndex("by_theme", (q) => q.eq("themeId", themeId))
       .collect();
+    // the layout's own pictures and songs, with fresh audio URLs so the
+    // preview plays the creator's track rather than a sample
+    const bundled = await themeAssetsFor(ctx, theme);
+    const assets = bundled
+      ? {
+          avatarUrl: bundled.avatarUrl ?? "",
+          playlist: await resolvePlaylist(ctx, bundled.playlist ?? []),
+          song: await resolveThemeSong(ctx, bundled),
+        }
+      : null;
     return {
-      theme: { ...theme, settings: normalizeSettings(theme.settings) },
+      theme: { ...theme, settings: normalizeSettings(theme.settings), assets },
       owner: await ownerCard(ctx, theme.ownerProfileId),
       liked,
       favorited,
@@ -312,9 +349,10 @@ export const mine = query({
       .withIndex("by_owner", (q) => q.eq("ownerProfileId", me._id))
       .collect();
     const owner = publicCard(me);
-    const themes = rows
-      .sort((a, b) => b.updatedAt - a.updatedAt)
-      .map((theme) => summarize(theme, owner));
+    const themes = [];
+    for (const theme of rows.sort((a, b) => b.updatedAt - a.updatedAt)) {
+      themes.push(summarize(theme, owner, {}, await themeAssetsFor(ctx, theme)));
+    }
 
     const favRows = await ctx.db
       .query("themeFavorites")
@@ -323,7 +361,16 @@ export const mine = query({
     const favorites = [];
     for (const row of favRows) {
       const theme = await ctx.db.get(row.themeId);
-      if (theme) favorites.push(summarize(theme, await ownerCard(ctx, theme.ownerProfileId)));
+      if (theme) {
+        favorites.push(
+          summarize(
+            theme,
+            await ownerCard(ctx, theme.ownerProfileId),
+            {},
+            await themeAssetsFor(ctx, theme),
+          ),
+        );
+      }
     }
     return { themes, favorites };
   },
@@ -380,6 +427,8 @@ export const create = mutation({
       remixOfCreator,
       imageRefs: cleanImageRefs(args.imageRefs),
       imageCredits: cleanImageCredits(args.imageCredits),
+      // publishing bundles the creator's own picture and songs with the layout
+      assets: snapshotThemeAssets(me),
       version: 1,
       isDemo: false,
       createdAt: now,
@@ -442,6 +491,9 @@ export const update = mutation({
         args.imageCredits !== undefined
           ? cleanImageCredits(args.imageCredits)
           : theme.imageCredits,
+      // refresh the bundled picture and songs from the member's own profile,
+      // so publishing after changing them ships the current ones
+      assets: snapshotThemeAssets(me),
       version,
       updatedAt: now,
     });
@@ -501,6 +553,7 @@ export const duplicate = mutation({
       remixOfCreator: creator?.handle ?? theme.curator,
       imageCredits: theme.imageCredits,
       imageRefs: theme.imageRefs,
+      assets: await themeAssetsFor(ctx, theme),
       version: 1,
       isDemo: false,
       createdAt: now,
@@ -536,6 +589,9 @@ export const useTheme = mutation({
       themeId,
       themeSettings: settings,
       themeCss: css,
+      // the layout's pictures and music come with it: its profile picture
+      // replaces yours and its songs are added to your library
+      ...themeAssetPatch(me, await themeAssetsFor(ctx, theme)),
       lastActiveAt: Date.now(),
     });
     // one install per member per layout — re-applying never inflates the count

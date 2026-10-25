@@ -58,6 +58,32 @@ export const profileSongValidator = v.object({
   artworkUrl: v.optional(v.string()),
 });
 
+/** One song in a member's library, also used for a layout's bundled songs. */
+export const playlistTrackValidator = v.object({
+  // stable library id: `s:<storageId>` for uploads, `u:<link>` for linked
+  // audio. Older rows have none and are derived at read time.
+  id: v.optional(v.string()),
+  title: v.string(),
+  artist: v.string(),
+  album: v.optional(v.string()),
+  year: v.optional(v.number()),
+  url: v.optional(v.string()),
+  storageId: v.optional(v.id("_storage")),
+  artworkUrl: v.optional(v.string()),
+});
+
+/**
+ * The pictures and music a layout brings with it: the creator's profile
+ * picture and music library. Installing the layout puts them on the
+ * installer's own profile, so a gallery layout is the whole look, not just the
+ * colours.
+ */
+export const themeAssetsValidator = v.object({
+  avatarUrl: v.optional(v.string()),
+  profileSong: v.optional(profileSongValidator),
+  playlist: v.optional(v.array(playlistTrackValidator)),
+});
+
 export const themeCategoryValidator = v.union(
   v.literal("classic"),
   v.literal("emo"),
@@ -136,24 +162,7 @@ const schema = defineSchema(
       favoriteBooks: v.optional(v.string()),
       heroes: v.optional(v.string()),
       profileSong: v.optional(profileSongValidator),
-      playlist: v.optional(
-        v.array(
-          v.object({
-            // stable library id: `s:<storageId>` for uploads, `u:<link>` for
-            // linked audio. Older rows have none and are derived at read time.
-            id: v.optional(v.string()),
-            title: v.string(),
-            artist: v.string(),
-            // album and year come from the uploaded file's tags when present
-            album: v.optional(v.string()),
-            year: v.optional(v.number()),
-            url: v.optional(v.string()),
-            storageId: v.optional(v.id("_storage")),
-            // optional cover artwork for the profile player
-            artworkUrl: v.optional(v.string()),
-          }),
-        ),
-      ),
+      playlist: v.optional(v.array(playlistTrackValidator)),
 
       // customization
       themeId: v.optional(v.id("themes")),
@@ -370,6 +379,9 @@ const schema = defineSchema(
       remixOfCreator: v.optional(v.string()),
       // image URLs the creator chose for this layout, kept for credit
       imageRefs: v.optional(v.array(v.string())),
+      // the creator's profile picture and songs, so installing the layout puts
+      // the whole look on the installer's profile
+      assets: v.optional(themeAssetsValidator),
       version: v.number(),
       isDemo: v.boolean(),
       createdAt: v.number(),

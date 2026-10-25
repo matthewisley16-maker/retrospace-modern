@@ -17,6 +17,7 @@ import {
   normalizeSettings,
 } from "@/convex/lib/themeCore";
 import { timeAgo } from "@/lib/format";
+import { SAMPLE_DATA, type SampleData } from "@/lib/sampleProfile";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
 import { useMutation, useQuery } from "convex/react";
@@ -45,6 +46,12 @@ type ThemeSummary = {
   } | null;
   /** Set on the site's own pre-built layouts, which no member owns. */
   curator: string | null;
+  /** The pictures and songs the layout brings to your profile. */
+  assets?: {
+    avatarUrl: string;
+    song: { title: string; artist: string } | null;
+    songCount: number;
+  };
   liked?: boolean;
   favorited?: boolean;
 };
@@ -79,6 +86,14 @@ function ThemeCard({
 }) {
   const settings = normalizeSettings(theme.preview);
   const css = buildThemeCss(settings);
+  // the card's preview is the layout's own face and song, not a stand-in, so
+  // you can see what installing it will put on your profile
+  const sample: SampleData = {
+    ...SAMPLE_DATA,
+    avatarUrl: theme.assets?.avatarUrl || "",
+    songTitle: theme.assets?.song?.title || SAMPLE_DATA.songTitle,
+    songArtist: theme.assets?.song?.artist || SAMPLE_DATA.songArtist,
+  };
   return (
     <div className="retro-box">
       <div className="retro-box-title">
@@ -89,10 +104,25 @@ function ThemeCard({
       </div>
       <div className="retro-box-body">
         <Link to={`/themes/${theme._id}`} style={{ display: "block" }}>
-          <ThemeFrame settings={settings} css={css} height={200} frameHeight={640} />
+          <ThemeFrame
+            settings={settings}
+            css={css}
+            data={sample}
+            height={200}
+            frameHeight={640}
+          />
         </Link>
         <div className="retro-meta" style={{ marginTop: 4, minHeight: 28 }}>
           {theme.description || "No description yet."}
+        </div>
+        <div className="retro-meta">
+          {theme.assets?.song || theme.assets?.avatarUrl
+            ? `brings ${
+                theme.assets?.avatarUrl ? "its profile picture" : "no picture"
+              } and ${theme.assets?.songCount ?? 0} song${
+                (theme.assets?.songCount ?? 0) === 1 ? "" : "s"
+              } to your profile`
+            : "styling only — no pictures or songs bundled"}
         </div>
         <div className="retro-meta">
           preview above is a sample profile, not a real member

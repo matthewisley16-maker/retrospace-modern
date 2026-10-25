@@ -12,6 +12,7 @@ import {
 } from "@/components/retro";
 import { ThemeFrame } from "@/components/ThemeFrame";
 import { buildThemeCss, normalizeSettings } from "@/convex/lib/themeCore";
+import { SAMPLE_DATA, SAMPLE_SONG_URL, type SampleData } from "@/lib/sampleProfile";
 import { formatDateTime, timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
@@ -54,6 +55,32 @@ export default function ThemeDetail() {
   // rebuild rather than trusting the stored css: older saves wrapped picture
   // URLs incorrectly, which hides banner and background pictures
   const css = buildThemeCss(settings, settings.advancedCss);
+  // the layout's own pictures and songs: the preview shows its real face and
+  // plays its real track instead of the generic sample ones
+  const assets = theme.assets;
+  const sample: SampleData = {
+    ...SAMPLE_DATA,
+    avatarUrl: assets?.avatarUrl || "",
+    songTitle: assets?.song?.title || SAMPLE_DATA.songTitle,
+    songArtist: assets?.song?.artist || SAMPLE_DATA.songArtist,
+    songUrl: assets?.song?.url || SAMPLE_SONG_URL,
+  };
+  const songs = assets?.playlist ?? [];
+  const backgroundPicture =
+    settings.background.imageUrl.startsWith("https://")
+      ? settings.background.imageUrl
+      : "";
+  const bannerPicture = settings.banner.imageUrl.startsWith("https://")
+    ? settings.banner.imageUrl
+    : "";
+  const decorationPictures = settings.decorations.filter(
+    (decoration) => decoration.kind === "image",
+  ).length;
+  const pictureCount =
+    (assets?.avatarUrl ? 1 : 0) +
+    (backgroundPicture ? 1 : 0) +
+    (bannerPicture ? 1 : 0) +
+    decorationPictures;
 
   function exportCss() {
     const blob = new Blob(
@@ -92,9 +119,7 @@ export default function ThemeDetail() {
             onClick={() =>
               run(async () => {
                 await install({ themeId: theme._id });
-                navigate(`/profile/${session.profile?.handle ?? ""}`);
-              }, "Layout installed on your profile.")
-            }
+                navigate(`/profile/${session.profile?.handle ?? ""}`);              }, "Layout installed — its picture, music and styling are on your profile.")}
           >
             Use this layout
           </Btn>
@@ -138,14 +163,15 @@ export default function ThemeDetail() {
             <ThemeFrame
               settings={settings}
               css={css}
+              data={sample}
               height={520}
               frameHeight={1500}
               interactive
             />
             <p className="retro-meta" style={{ margin: "4px 0 0" }}>
-              The sample profile has its own picture and song so you can see how
-              both look — press play in the player above to hear the sample
-              track.
+              {assets?.avatarUrl || assets?.song
+                ? "This preview uses the layout's own profile picture and song — press play to hear the track bundled with it."
+                : "The sample profile has its own picture and song so you can see how both look — press play in the player above to hear the sample track."}
             </p>
           </Box>
 
@@ -172,6 +198,118 @@ export default function ThemeDetail() {
                 ) : null}
                 . The original creator keeps the credit.
               </p>
+            ) : null}
+          </Box>
+
+          <Box title="Pictures and music included">
+            {pictureCount === 0 && songs.length === 0 ? (
+              <p style={{ marginTop: 0 }} className="retro-meta">
+                This layout is styling only — it brings no pictures or songs.
+              </p>
+            ) : (
+              <p style={{ marginTop: 0 }} className="retro-meta">
+                Installing this layout puts these on your own profile too. Your
+                own styling is replaced; nothing you already uploaded is
+                deleted.
+              </p>
+            )}
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 5 }}>
+              {assets?.avatarUrl ? (
+                <a
+                  href={assets.avatarUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  title="Profile picture bundled with this layout"
+                >
+                  <img
+                    src={assets.avatarUrl}
+                    alt="Layout profile picture"
+                    style={{
+                      width: 64,
+                      height: 64,
+                      objectFit: "cover",
+                      border: "1px solid var(--site-border, #6699cc)",
+                    }}
+                  />
+                </a>
+              ) : null}
+              {backgroundPicture ? (
+                <a
+                  href={backgroundPicture}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  title="Background picture"
+                >
+                  <img
+                    src={backgroundPicture}
+                    alt="Layout background picture"
+                    style={{
+                      width: 64,
+                      height: 64,
+                      objectFit: "cover",
+                      border: "1px solid var(--site-border, #6699cc)",
+                    }}
+                  />
+                </a>
+              ) : null}
+              {bannerPicture ? (
+                <a
+                  href={bannerPicture}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  title="Banner picture"
+                >
+                  <img
+                    src={bannerPicture}
+                    alt="Layout banner picture"
+                    style={{
+                      width: 64,
+                      height: 64,
+                      objectFit: "cover",
+                      border: "1px solid var(--site-border, #6699cc)",
+                    }}
+                  />
+                </a>
+              ) : null}
+            </div>
+            <div className="retro-meta" style={{ marginBottom: 4 }}>
+              {pictureCount} picture{pictureCount === 1 ? "" : "s"}
+              {decorationPictures > 0
+                ? ` (including ${decorationPictures} decoration picture${
+                    decorationPictures === 1 ? "" : "s"
+                  })`
+                : ""}
+              {" · "}
+              {songs.length} song{songs.length === 1 ? "" : "s"} bundled
+            </div>
+            {assets?.song ? (
+              <div className="retro-subbox" style={{ marginBottom: 4 }}>
+                <b>Profile song:</b> {assets.song.title} — {assets.song.artist}
+                {assets.song.url ? (
+                  <>
+                    <br />
+                    <audio controls preload="none" src={assets.song.url} style={{ width: "100%", marginTop: 3 }} />
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {songs.length > 0 ? (
+              <table className="retro-table">
+                <thead>
+                  <tr>
+                    <th>Song</th>
+                    <th>Artist</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {songs.map((song) => (
+                    <tr key={song.id}>
+                      <td>{song.title}</td>
+                      <td className="retro-meta">{song.artist}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             ) : null}
           </Box>
 

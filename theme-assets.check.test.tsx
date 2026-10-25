@@ -1,0 +1,259 @@
+/**
+ * A community layout carries the pictures and music its creator put in it.
+ *
+ * Publishing snapshots the member's profile picture and music library onto the
+ * layout, installing the layout copies them onto the installer's profile, and
+ * the gallery/preview show the layout's own face and track instead of a
+ * generic sample.
+ */
+import { expect, test } from "bun:test";
+import fs from "node:fs/promises";
+
+const { snapshotThemeAssets, themeAssetPatch, themeAssetsFor, resolveThemeSong } =
+  await import("@/convex/lib/themeAssets");
+const { buildThemeCss, defaultSettings } = await import("@/convex/lib/themeCore");
+const { sampleProfileHtml, SAMPLE_DATA } = await import("@/lib/sampleProfile");
+
+const STORAGE = "https://nautical-gnat-920.convex.cloud";
+const LINKED = "https://audio.test/helena.mp3";
+
+type PatchRow = Record<string, unknown>;
+
+function profile(overrides: PatchRow = {}) {
+  return {
+    _id: "profiles:creator",
+    avatarUrl: `${STORAGE}/api/storage/storage:face`,
+    playlist: [
+      { id: `u:${LINKED}`, title: "Helena", artist: "My Chemical Romance", url: LINKED },
+      {
+        id: "s:storage:two",
+        title: "Ohio Is for Lovers",
+        artist: "Hawthorne Heights",
+        // a stored upload keeps a temporary URL that has since expired
+        url: "https://temporary.test/expired",
+        storageId: "storage:two",
+        album: "The Silence in Black and White",
+        year: 2004,
+      },
+      // a duplicate of the first song, which must not be bundled twice
+      { title: "Helena", artist: "My Chemical Romance", url: LINKED },
+    ],
+    profileSong: {
+      trackId: `u:${LINKED}`,
+      title: "Helena",
+      artist: "My Chemical Romance",
+      url: LINKED,
+    },
+    ...overrides,
+  };
+}
+
+/* ===================== 1. what gets published ===================== */
+
+test("publishing snapshots the creator's picture and songs", () => {
+  const assets = snapshotThemeAssets(profile() as never);
+
+  expect(assets.avatarUrl).toBe(`${STORAGE}/api/storage/storage:face`);
+  expect(assets.playlist?.map((track) => track.title)).toEqual([
+    "Helena",
+    "Ohio Is for Lovers",
+  ]);
+  // uploaded audio is stored by id, never by the temporary URL
+  const uploaded = assets.playlist?.[1];
+  expect(uploaded?.storageId).toBe("storage:two");
+  expect(uploaded?.url).toBeUndefined();
+  // the linked song keeps its playable link
+  expect(assets.playlist?.[0].url).toBe(LINKED);
+
+  // the profile song travels with the layout, still pointing at the library id
+  expect(assets.profileSong?.trackId).toBe(`u:${LINKED}`);
+  expect(assets.profileSong?.title).toBe("Helena");
+});
+
+test("a layout publishes no assets when the profile has none", () => {
+  const assets = snapshotThemeAssets(
+    profile({ avatarUrl: "", playlist: [], profileSong: undefined }) as never,
+  );
+  expect(assets.avatarUrl).toBeUndefined();
+  expect(assets.playlist).toBeUndefined();
+  expect(assets.profileSong).toBeUndefined();
+});
+
+/* ===================== 2. what installing changes ===================== */
+
+test("installing puts the layout's picture and song on your profile", () => {
+  const assets = snapshotThemeAssets(profile() as never);
+  const installPatch = themeAssetPatch(
+    { playlist: [], avatarUrl: "", profileSong: undefined } as never,
+    assets,
+  ) as PatchRow & {
+    playlist: { title: string }[];
+    profileSong: { trackId?: string; title: string };
+    songTitle: string;
+    songArtist: string;
+    profileSongHidden: boolean;
+    avatarUrl: string;
+  };
+
+  expect(installPatch.playlist.map((track) => track.title)).toEqual([
+    "Helena",
+    "Ohio Is for Lovers",
+  ]);
+  expect(installPatch.avatarUrl).toBe(`${STORAGE}/api/storage/storage:face`);
+  // the picture is the layout's, so a leftover upload id is cleared
+  expect("avatarStorageId" in installPatch).toBe(true);
+
+  // the layout's song becomes the profile song, and the player is shown
+  expect(installPatch.profileSong.title).toBe("Helena");
+  expect(installPatch.profileSong.trackId).toBe(`u:${LINKED}`);
+  expect(installPatch.songTitle).toBe("Helena");
+  expect(installPatch.songArtist).toBe("My Chemical Romance");
+  expect(installPatch.profileSongHidden).toBe(false);
+});
+
+test("installing adds songs without deleting the ones you already had", () => {
+  const assets = snapshotThemeAssets(profile() as never);
+  const own = {
+    playlist: [
+      { id: `u:${LINKED}`, title: "Helena", artist: "My Chemical Romance", url: LINKED },
+      { title: "my own demo", artist: "me", url: "https://audio.test/mine.mp3" },
+    ],
+    avatarUrl: "",
+    profileSong: undefined,
+  };
+  const installPatch = themeAssetPatch(own as never, assets) as {
+    playlist: { title: string }[];
+  };
+
+  // the shared song is not added twice, and the member's own upload survives
+  expect(installPatch.playlist.map((track) => track.title)).toEqual([
+    "Helena",
+    "my own demo",
+    "Ohio Is for Lovers",
+  ]);
+});
+
+test("a full library still gets the layout's song, without overflowing", () => {
+  const assets = snapshotThemeAssets(profile() as never);
+  const full = {
+    playlist: Array.from({ length: 12 }, (_, index) => ({
+      title: `my track ${index}`,
+      artist: "me",
+      url: `https://audio.test/${index}.mp3`,
+    })),
+    avatarUrl: "",
+    profileSong: undefined,
+  };
+  const installPatch = themeAssetPatch(full as never, assets) as PatchRow & {
+    profileSong?: { title: string };
+  };
+
+  // the library cannot hold more songs, so it is left alone
+  expect("playlist" in installPatch).toBe(false);
+  // but the layout's song is still selected for the player
+  expect(installPatch.profileSong?.title).toBe("Helena");
+});
+
+test("a styling-only layout never wipes your picture or song", () => {
+  const installPatch = themeAssetPatch(
+    { playlist: [], avatarUrl: `${STORAGE}/api/storage/mine`, profileSong: undefined } as never,
+    undefined,
+  );
+  expect(installPatch).toEqual({});
+});
+
+test("an older layout still brings its creator's picture and songs", async () => {
+  const ctx = { db: { get: async () => profile() } };
+
+  // nothing stored on the layout: borrow the creator's current profile
+  const borrowed = await themeAssetsFor(ctx as never, {
+    ownerProfileId: "profiles:creator" as never,
+  });
+  expect(borrowed?.avatarUrl).toBe(`${STORAGE}/api/storage/storage:face`);
+  expect(borrowed?.playlist).toHaveLength(2);
+
+  // a layout that stored its own assets keeps them
+  const stored = await themeAssetsFor(ctx as never, {
+    assets: { avatarUrl: "https://stored.test/face.png" },
+    ownerProfileId: "profiles:creator" as never,
+  });
+  expect(stored?.avatarUrl).toBe("https://stored.test/face.png");
+
+  // the site's own layouts belong to no member, so there is nothing to borrow
+  expect(await themeAssetsFor(ctx as never, {})).toBeUndefined();
+});
+
+test("the layout's uploaded song is re-signed for playback", async () => {
+  const ctx = {
+    storage: {
+      getUrl: async (id: string) => `${STORAGE}/api/storage/${id}?fresh=1`,
+    },
+  };
+  const song = await resolveThemeSong(ctx as never, {
+    profileSong: {
+      trackId: "s:storage:two",
+      title: "Ohio Is for Lovers",
+      artist: "Hawthorne Heights",
+      storageId: "storage:two",
+    },
+    playlist: [
+      {
+        id: "s:storage:two",
+        title: "Ohio Is for Lovers",
+        artist: "Hawthorne Heights",
+        storageId: "storage:two",
+      },
+    ],
+  } as never);
+
+  expect(song?.url).toBe(`${STORAGE}/api/storage/storage:two?fresh=1`);
+  expect(song?.title).toBe("Ohio Is for Lovers");
+});
+
+/* ===================== 3. what the gallery shows ===================== */
+
+test("the preview shows the layout's own face and plays its own song", () => {
+  const settings = defaultSettings();
+  const html = sampleProfileHtml(settings, buildThemeCss(settings), {
+    ...SAMPLE_DATA,
+    avatarUrl: `${STORAGE}/api/storage/storage:face`,
+    songTitle: "Ohio Is for Lovers",
+    songArtist: "Hawthorne Heights",
+    songUrl: `${STORAGE}/api/storage/storage:two`,
+  });
+
+  expect(html).toContain(`${STORAGE}/api/storage/storage:face`);
+  expect(html).toContain("Ohio Is for Lovers");
+  expect(html).toContain(`${STORAGE}/api/storage/storage:two`);
+});
+
+/* ===================== 4. the wiring ===================== */
+
+test("publishing and installing are wired to the bundled assets", async () => {
+  const themes = await fs.readFile("src/convex/themes.ts", "utf8");
+  // publishing (and re-publishing) refreshes the bundled picture and songs
+  expect(themes.match(/assets: snapshotThemeAssets\(me\)/g)?.length).toBe(2);
+  // installing applies them to the installer, in the same profile write, and
+  // older layouts fall back to their creator's profile
+  expect(themes).toContain("...themeAssetPatch(me, await themeAssetsFor(ctx, theme))");
+  // the gallery reads them through the same fallback
+  expect(themes).toContain("await themeAssetsFor(ctx, theme)");
+  // a copy of a layout keeps its pictures and music
+  expect(themes).toContain("assets: await themeAssetsFor(ctx, theme),");
+  // the detail query resolves the layout's own song for the preview
+  expect(themes).toContain("song: await resolveThemeSong(ctx, bundled)");
+});
+
+test("the gallery and detail page show what a layout brings", async () => {
+  const detail = await fs.readFile("src/pages/ThemeDetail.tsx", "utf8");
+  expect(detail).toContain("Pictures and music included");
+  expect(detail).toContain('avatarUrl: assets?.avatarUrl || ""');
+  expect(detail).toContain("songUrl: assets?.song?.url || SAMPLE_SONG_URL");
+  expect(detail).toContain("data={sample}");
+  expect(detail).toContain("Profile song:");
+
+  const gallery = await fs.readFile("src/pages/Themes.tsx", "utf8");
+  expect(gallery).toContain("avatarUrl: theme.assets?.avatarUrl || \"\"");
+  expect(gallery).toContain("data={sample}");
+  expect(gallery).toContain("to your profile");
+});

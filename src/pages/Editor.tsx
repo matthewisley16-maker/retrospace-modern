@@ -3315,6 +3315,10 @@ export default function Editor() {
           Publishing creates a gallery entry. Your profile keeps its own copy, so
           editing it later never changes what other people installed.
         </p>
+        <p className="retro-meta" style={{ margin: "2px 0 0" }}>
+          Your profile picture and songs are published with the layout too, so
+          whoever installs it gets the whole look, not just the colours.
+        </p>
       </div>
 
       {error ? <Notice>{error}</Notice> : null}
