@@ -2487,10 +2487,21 @@ export function safeLinkUrl(value: unknown): string {
   return url.toString();
 }
 
+/** A picture shipped with the site itself: `/logo.svg`, `/themes/art/vinyl.jpg`. */
+const SITE_PICTURE =
+  /^\/(?:[A-Za-z0-9._~%+-]+\/)*[A-Za-z0-9._~%+-]+\.(png|jpe?g|gif|webp|avif|svg|bmp)(\?[A-Za-z0-9=&._~%+-]*)?$/i;
+
 export function safeImageUrl(value: unknown): string {
   if (typeof value !== "string") return "";
   const trimmed = value.trim().slice(0, 600);
   if (!trimmed) return "";
+  // the official layouts' artwork and the site logo are served by this app, so
+  // their references are root-relative paths rather than absolute URLs. They
+  // are still the only kind of relative value accepted: no `//host`, no `..`.
+  if (trimmed.startsWith("/")) {
+    if (trimmed.startsWith("//") || trimmed.includes("..")) return "";
+    return SITE_PICTURE.test(trimmed) ? trimmed : "";
+  }
   let url: URL;
   try {
     url = new URL(trimmed);

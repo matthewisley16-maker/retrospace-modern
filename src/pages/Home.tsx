@@ -13,16 +13,24 @@ import {
   UserLink,
 } from "@/components/retro";
 import { buildThemeCss, normalizeSettings } from "@/convex/lib/themeCore";
+import { SAMPLE_DATA } from "@/lib/sampleProfile";
+import { useMemo } from "react";
 
 export default function Home() {
   const { profile } = useSession();
   const activity = useQuery(api.friends.activity);
   const recommendations = useQuery(api.profiles.recommendations);
   const bulletins = useQuery(api.interactions.bulletins, { limit: 5 });
-  // the box lists member layouts only: the site's own starter layouts carry a
-  // curator, so they are filtered out here instead of asking the server
   const themes = useQuery(api.themes.gallery, { sort: "popular", limit: 9 });
-  const communityLayouts = (themes ?? []).filter((theme) => !theme.curator).slice(0, 3);
+  // member layouts first, then the site's own official ones, so the box always
+  // has something to show
+  const featuredLayouts = useMemo(() => {
+    const rows = themes ?? [];
+    return [
+      ...rows.filter((theme) => !theme.curator),
+      ...rows.filter((theme) => theme.curator),
+    ].slice(0, 3);
+  }, [themes]);
   const groups = useQuery(api.content.groups, {});
   const events = useQuery(api.content.events);
 
@@ -274,35 +282,48 @@ export default function Home() {
             )}
           </Box>
 
-          <Box title="Community layouts" right={<Link to="/themes">all layouts</Link>}>
+          <Box title="Layout gallery" right={<Link to="/themes">all layouts</Link>}>
             {themes === undefined ? (
               <Loading what="layouts" />
-            ) : communityLayouts.length === 0 ? (
+            ) : featuredLayouts.length === 0 ? (
               <Empty>
-                No member layouts published yet.{" "}
+                No layouts published yet.{" "}
                 <Link to="/editor">Make the first one</Link>.
               </Empty>
             ) : (
               <div style={{ display: "grid", gap: 6, gridTemplateColumns: "minmax(0, 1fr)" }}>
                 {/* one explicit, shrinkable column: a wide preview can never
                     widen this sidebar or push the homepage off screen */}
-                {communityLayouts.map((theme) => (
-                  <div key={theme._id} style={{ minWidth: 0 }}>
-                    <ThemeFrame
-                      settings={normalizeSettings(theme.preview as never)}
-                      css={buildThemeCss(normalizeSettings(theme.preview as never))}
-                      height={120}
-                      frameHeight={760}
-                    />
-                    <div style={{ marginTop: 2 }}>
-                      <Link to={`/themes/${theme._id}`}>{theme.name}</Link>
-                      <div className="retro-meta">
-                        by {theme.owner?.displayName ?? "a member"} ·{" "}
-                        {theme.installCount} uses
+                {featuredLayouts.map((theme) => {
+                  const settings = normalizeSettings(theme.preview as never);
+                  // the preview shows the layout's own face and song, so the
+                  // card is what installing it actually looks like. Without
+                  // this it painted the anonymous sample profile instead.
+                  const sample = {
+                    ...SAMPLE_DATA,
+                    avatarUrl: theme.assets?.avatarUrl || "",
+                    songTitle: theme.assets?.song?.title || SAMPLE_DATA.songTitle,
+                    songArtist: theme.assets?.song?.artist || SAMPLE_DATA.songArtist,
+                  };
+                  return (
+                    <div key={theme._id} style={{ minWidth: 0 }}>
+                      <ThemeFrame
+                        settings={settings}
+                        css={buildThemeCss(settings)}
+                        data={sample}
+                        height={120}
+                        frameHeight={760}
+                      />
+                      <div style={{ marginTop: 2 }}>
+                        <Link to={`/themes/${theme._id}`}>{theme.name}</Link>
+                        <div className="retro-meta">
+                          by {theme.owner?.displayName ?? theme.curator ?? "a member"}{" "}
+                          · {theme.installCount} uses
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Box>

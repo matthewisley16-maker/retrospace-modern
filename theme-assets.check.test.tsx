@@ -244,6 +244,31 @@ test("every official layout ships a picture and a playing song", async () => {
   }
 });
 
+/**
+ * The artwork ships with the site at preview size. Wikimedia's originals are
+ * huge (the Starry Night scan is 696 MB) and rate-limited, which left every
+ * gallery card with a blank picture frame while it downloaded.
+ */
+test("every official picture is a small bundled file, not a remote original", async () => {
+  const seen = new Set<string>();
+  for (const theme of HOUSE_THEMES) {
+    for (const credit of theme.credits) {
+      if (seen.has(credit.url)) continue;
+      seen.add(credit.url);
+      expect(credit.url.startsWith("/themes/art/")).toBe(true);
+      // the credit still points at the Commons page it came from
+      expect(credit.sourceUrl.startsWith("https://commons.wikimedia.org/wiki/File:")).toBe(true);
+
+      const file = await fs.readFile(`public${credit.url}`);
+      // a real JPEG with the SOI marker, small enough to paint immediately
+      expect(file[0]).toBe(0xff);
+      expect(file[1]).toBe(0xd8);
+      expect(file.length).toBeLessThan(600 * 1024);
+    }
+  }
+  expect(seen.size).toBeGreaterThan(8);
+});
+
 test("an official layout puts its picture and song on your profile", () => {
   const starry = HOUSE_THEMES.find((theme) => theme.key === "house-starry-romantic")!;
   const patch = themeAssetPatch(
@@ -255,7 +280,7 @@ test("an official layout puts its picture and song on your profile", () => {
     avatarUrl?: string;
   };
 
-  expect(patch.avatarUrl).toContain("Van_Gogh");
+  expect(patch.avatarUrl).toBe("/themes/art/starry-night.jpg");
   expect(patch.playlist[0].url).toBe("/themes/starry-romantic.wav");
   expect(patch.songTitle).toBe("Slow Dance Under Stars");
 });
@@ -297,6 +322,16 @@ test("publishing and installing are wired to the bundled assets", async () => {
   // gallery has media to show and installing them changes more than colours
   const house = await fs.readFile("src/convex/house.ts", "utf8");
   expect(house).toContain("assets: houseAssets(theme)");
+});
+
+test("the home screen preview wears the layout's own face and song", async () => {
+  const home = await fs.readFile("src/pages/Home.tsx", "utf8");
+  // the same bundled assets the gallery card uses, so the card on the home
+  // page no longer paints the anonymous sample picture
+  expect(home).toContain('avatarUrl: theme.assets?.avatarUrl || ""');
+  expect(home).toContain("songTitle: theme.assets?.song?.title || SAMPLE_DATA.songTitle");
+  expect(home).toContain("songArtist: theme.assets?.song?.artist || SAMPLE_DATA.songArtist");
+  expect(home).toContain("data={sample}");
 });
 
 test("the gallery and detail page show what a layout brings", async () => {

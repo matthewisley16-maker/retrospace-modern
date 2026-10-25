@@ -17,10 +17,17 @@ import {
  * zero and only move when real people use them.
  *
  * The settings come from the same PRESETS the editor offers, and every picture
- * is a real, openly licensed file hosted by Wikimedia Commons — each one keeps
- * its title, creator, licence and source link in `credits` so the credit
- * travels with the layout. Nothing here needs an API key: the file URLs are
- * public, and the editor can search Commons live without any credentials.
+ * is a real, openly licensed work from Wikimedia Commons — each one keeps its
+ * title, creator, licence and source link in `credits` so the credit travels
+ * with the layout. Nothing here needs an API key: the editor can search Commons
+ * live without any credentials.
+ *
+ * The pictures are served from `public/themes/art/` rather than linked from
+ * Commons. Their originals are enormous (the Starry Night scan is 696 MB) and
+ * Commons rate-limits a gallery that loads sixteen of them at once, so a layout
+ * card painted a blank frame while the picture downloaded. The bundled copies
+ * are the same artwork at 960px, which is more than a 170px picture frame or a
+ * tiled page background can use.
  */
 export type HouseCredit = {
   url: string;
@@ -65,13 +72,16 @@ export type HouseTheme = {
 const commonsFile = (title: string) =>
   `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(title.replace(/ /g, "_"))}`;
 
+/** A bundled picture: shipped in `public/themes/art/`, credited via `sourceUrl`. */
+const ART = (file: string) => `/themes/art/${file}`;
+
 /* ------------------------------------------------------------------ */
 /*  Picture credits (Wikimedia Commons, openly licensed)               */
 /* ------------------------------------------------------------------ */
 
 const CREDIT = {
   lacePattern: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/2/2b/Decorative_textiles%3B_an_illustrated_book_on_coverings_for_furniture%2C_walls_and_floors%2C_including_damasks%2C_brocades_and_velvets%2C_tapestries%2C_laces%2C_embroideries%2C_chintzes%2C_cretones%2C_drapery_and_%2814598376198%29.jpg",
+    url: ART("lace.jpg"),
     title:
       "Decorative textiles: damasks, laces and velvets (scanned plates)",
     creator: "Internet Archive Book Images",
@@ -82,7 +92,7 @@ const CREDIT = {
     ),
   },
   glitterTexture: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/5/5f/Free_rippled_glitter_magic_sparkle_water_texture_for_layers_Creative_Commons_%282987042594%29.jpg",
+    url: ART("glitter.jpg"),
     title: "Rippled glitter sparkle texture",
     creator: "Pink Sherbet Photography",
     license: "CC BY 2.0",
@@ -92,7 +102,7 @@ const CREDIT = {
     ),
   },
   redRose: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/d/d7/Red_rose_with_black_background.jpg",
+    url: ART("red-rose.jpg"),
     title: "Red rose with black background",
     creator: "Laitche",
     license: "CC BY-SA 4.0",
@@ -100,7 +110,7 @@ const CREDIT = {
     sourceUrl: commonsFile("Red rose with black background.jpg"),
   },
   damask: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/7/77/Fragment_of_damask_with_marriage_emblems_MET_DP152960.jpg",
+    url: ART("damask.jpg"),
     title: "Fragment of damask with marriage emblems",
     creator: "The Metropolitan Museum of Art",
     license: "CC0",
@@ -108,7 +118,7 @@ const CREDIT = {
     sourceUrl: commonsFile("Fragment of damask with marriage emblems MET DP152960.jpg"),
   },
   stainedGlass: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/8/80/Olsztyn_2023_056_Cathedral_Stained_Glass.jpg",
+    url: ART("stained-glass.jpg"),
     title: "Olsztyn cathedral stained glass",
     creator: "Scotch Mist",
     license: "CC BY-SA 4.0",
@@ -116,7 +126,7 @@ const CREDIT = {
     sourceUrl: commonsFile("Olsztyn 2023 056 Cathedral Stained Glass.jpg"),
   },
   butterflies: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/d/d1/Buckler_W_The_larv%C3%A6_of_the_British_butterflies_and_moths_PlateLXXX.jpg",
+    url: ART("butterflies.jpg"),
     title: "The larvae of the British butterflies and moths, plate LXXX",
     creator: "William Buckler",
     license: "Public domain",
@@ -126,7 +136,7 @@ const CREDIT = {
     ),
   },
   cherryBlossom: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/3/38/Cherry_blossom_buds_1.jpg",
+    url: ART("cherry-blossom.jpg"),
     title: "Cherry blossom buds",
     creator: "W.carter",
     license: "Public domain",
@@ -134,7 +144,7 @@ const CREDIT = {
     sourceUrl: commonsFile("Cherry blossom buds 1.jpg"),
   },
   starryNight: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/e/ea/Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg",
+    url: ART("starry-night.jpg"),
     title: "The Starry Night",
     creator: "Vincent van Gogh",
     license: "Public domain",
@@ -142,7 +152,7 @@ const CREDIT = {
     sourceUrl: commonsFile("Van Gogh - Starry Night - Google Art Project.jpg"),
   },
   neonTokyo: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/d/dc/Colorful_neon_street_signs_in_Kabukich%C5%8D%2C_Shinjuku%2C_Tokyo.jpg",
+    url: ART("neon-tokyo.jpg"),
     title: "Colourful neon street signs in Kabukichō, Shinjuku",
     creator: "Basile Morin",
     license: "CC BY-SA 4.0",
@@ -152,7 +162,7 @@ const CREDIT = {
     ),
   },
   graffiti: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/f/f8/Graffiti_Vinnytsia_2022_G1.jpg",
+    url: ART("graffiti.jpg"),
     title: "Graffiti wall, Vinnytsia",
     creator: "George Chernilevsky",
     license: "Public domain",
@@ -160,7 +170,7 @@ const CREDIT = {
     sourceUrl: commonsFile("Graffiti Vinnytsia 2022 G1.jpg"),
   },
   vinyl: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/b/b6/12in-Vinyl-LP-Record-Angle.jpg",
+    url: ART("vinyl.jpg"),
     title: "12 inch vinyl LP record",
     creator: "Evan-Amos",
     license: "Public domain",
@@ -168,7 +178,7 @@ const CREDIT = {
     sourceUrl: commonsFile("12in-Vinyl-LP-Record-Angle.jpg"),
   },
   cassette: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/4/4c/2023_Kaseta_magnetofonowa_i_minikaseta_%281%29.jpg",
+    url: ART("cassette.jpg"),
     title: "Compact cassette and mini cassette",
     creator: "Jacek Halicki",
     license: "CC BY-SA 4.0",
@@ -176,7 +186,7 @@ const CREDIT = {
     sourceUrl: commonsFile("2023 Kaseta magnetofonowa i minikaseta (1).jpg"),
   },
   lightning: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/f/fa/Sheet_Lightning_over_Mt_Wellington.jpg",
+    url: ART("lightning.jpg"),
     title: "Sheet lightning over Mount Wellington",
     creator: "JJ Harrison",
     license: "CC BY-SA 3.0",
@@ -184,7 +194,7 @@ const CREDIT = {
     sourceUrl: commonsFile("Sheet Lightning over Mt Wellington.jpg"),
   },
   vintageWallpaper: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/e/ed/Poisson_et_algues%2C_papier_peint%3B_pigeon_et_pavots%2C_bordure_de_vitrail_%28Fish_seaweed_wallpaper%2C_pigeon_and_poppies%29_from_L%27animal_dans_la_d%C3%A9coration_%281897%29_by_M._P._Verneuil_%28Rawpixel%29.jpg",
+    url: ART("vintage-wallpaper.jpg"),
     title: "Fish and seaweed wallpaper, 1897 (M. P. Verneuil)",
     creator: "rawpixel / M. P. Verneuil",
     license: "CC BY 2.0",
@@ -194,7 +204,7 @@ const CREDIT = {
     ),
   },
   checkerboard: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/9/92/Sheet_with_overall_checkerboard_pattern_Met_DP886562.jpg",
+    url: ART("checkerboard.jpg"),
     title: "Sheet with overall checkerboard pattern",
     creator: "The Metropolitan Museum of Art",
     license: "CC0",
@@ -204,7 +214,7 @@ const CREDIT = {
     ),
   },
   mosaic: {
-    url: "https://upload.wikimedia.org/wikipedia/commons/4/43/Mosaic%2C_polygonal_patterns%2C_vitreous%2C_colorful.jpg",
+    url: ART("mosaic.jpg"),
     title: "Mosaic with polygonal patterns, colourful",
     creator: "Yuri Ribeiro Sucupira",
     license: "CC BY-SA 4.0",

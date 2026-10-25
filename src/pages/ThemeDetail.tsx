@@ -11,7 +11,11 @@ import {
   TextArea,
 } from "@/components/retro";
 import { ThemeFrame } from "@/components/ThemeFrame";
-import { buildThemeCss, normalizeSettings } from "@/convex/lib/themeCore";
+import {
+  buildThemeCss,
+  normalizeSettings,
+  safeImageUrl,
+} from "@/convex/lib/themeCore";
 import { SAMPLE_DATA, SAMPLE_SONG_URL, type SampleData } from "@/lib/sampleProfile";
 import { formatDateTime, timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
@@ -66,13 +70,10 @@ export default function ThemeDetail() {
     songUrl: assets?.song?.url || SAMPLE_SONG_URL,
   };
   const songs = assets?.playlist ?? [];
-  const backgroundPicture =
-    settings.background.imageUrl.startsWith("https://")
-      ? settings.background.imageUrl
-      : "";
-  const bannerPicture = settings.banner.imageUrl.startsWith("https://")
-    ? settings.banner.imageUrl
-    : "";
+  // a picture may be an absolute link or one of the pictures this site serves
+  // (the official layouts' artwork lives in public/themes/art)
+  const backgroundPicture = safeImageUrl(settings.background.imageUrl);
+  const bannerPicture = safeImageUrl(settings.banner.imageUrl);
   const decorationPictures = settings.decorations.filter(
     (decoration) => decoration.kind === "image",
   ).length;
