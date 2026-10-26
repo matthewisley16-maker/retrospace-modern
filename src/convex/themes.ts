@@ -699,6 +699,20 @@ export const remove = mutation({
       .withIndex("by_theme", (q) => q.eq("themeId", themeId))
       .collect();
     for (const row of favs) await ctx.db.delete(row._id);
+    // members who installed the layout already carry a copy of its look in
+    // their own themeSettings, so only the install record and the link back to
+    // this layout go away — their profile keeps looking the same
+    const installs = await ctx.db
+      .query("themeInstalls")
+      .withIndex("by_theme", (q) => q.eq("themeId", themeId))
+      .collect();
+    for (const row of installs) {
+      const profile = await ctx.db.get(row.profileId);
+      if (profile && profile.themeId === themeId) {
+        await ctx.db.patch(row.profileId, { themeId: undefined });
+      }
+      await ctx.db.delete(row._id);
+    }
     await ctx.db.delete(themeId);
     return true;
   },

@@ -2,6 +2,7 @@ import { api } from "@/convex/_generated/api";
 import {
   Avatar,
   Box,
+  Btn,
   BtnLink,
   Empty,
   Loading,
@@ -11,6 +12,7 @@ import { ThemeFrame } from "@/components/ThemeFrame";
 import { buildThemeCss, normalizeSettings } from "@/convex/lib/themeCore";
 import { timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { useSubmit } from "@/lib/useSubmit";
 import { useMutation, useQuery } from "convex/react";
 import { Link } from "react-router";
 
@@ -21,6 +23,8 @@ export default function Me() {
   const requests = useQuery(api.friends.requests);
   const notifications = useQuery(api.interactions.notifications);
   const markRead = useMutation(api.interactions.markNotificationsRead);
+  const removeTheme = useMutation(api.themes.remove);
+  const { busy, error, ok, run } = useSubmit();
 
   if (session.isLoading) return <Loading what="your page" />;
 
@@ -68,6 +72,9 @@ export default function Me() {
           </BtnLink>
         </div>
       </div>
+
+      {error ? <Notice>{error}</Notice> : null}
+      {ok ? <Notice kind="ok">{ok}</Notice> : null}
 
       {requests && requests.incoming.length > 0 ? (
         <Notice kind="info">
@@ -182,6 +189,25 @@ export default function Me() {
                       <BtnLink to={`/themes/${theme._id}`} small>
                         open
                       </BtnLink>
+                      <Btn
+                        small
+                        disabled={busy}
+                        title="Delete this layout for good"
+                        onClick={() => {
+                          if (
+                            !window.confirm(
+                              `Delete “${theme.name}” permanently? Its saved versions, likes and saves are removed too. Anyone already using it keeps their copy.`,
+                            )
+                          )
+                            return;
+                          void run(
+                            () => removeTheme({ themeId: theme._id }),
+                            `Deleted “${theme.name}”.`,
+                          );
+                        }}
+                      >
+                        delete
+                      </Btn>
                     </div>
                   </div>
                 </div>

@@ -77,11 +77,14 @@ function ThemeCard({
   theme,
   onLike,
   onFavorite,
+  onDelete,
   busy,
 }: {
   theme: ThemeSummary;
   onLike: () => void;
   onFavorite: () => void;
+  /** Only set on layouts this member made: nobody else may delete them. */
+  onDelete?: () => void;
   busy: boolean;
 }) {
   const settings = normalizeSettings(theme.preview);
@@ -170,6 +173,11 @@ function ThemeCard({
           <BtnLink to={`/themes/${theme._id}`} small variant="primary">
             Preview
           </BtnLink>
+          {onDelete ? (
+            <Btn small onClick={onDelete} disabled={busy} title="Delete your layout">
+              delete
+            </Btn>
+          ) : null}
         </div>
       </div>
     </div>
@@ -217,7 +225,8 @@ export default function Themes() {
   const sourceLabel = LAYOUT_SOURCES.find((option) => option.id === source)?.label;
   const toggleLike = useMutation(api.themes.toggleLike);
   const toggleFavorite = useMutation(api.themes.toggleFavorite);
-  const { busy, error, run } = useSubmit();
+  const removeTheme = useMutation(api.themes.remove);
+  const { busy, error, ok, run } = useSubmit();
 
   return (
     <div>
@@ -303,6 +312,7 @@ export default function Themes() {
       </div>
 
       {error ? <Notice>{error}</Notice> : null}
+      {ok ? <Notice kind="ok">{ok}</Notice> : null}
 
       {themes === undefined ? (
         <Loading what="layouts" />
@@ -349,6 +359,22 @@ export default function Themes() {
                   }
                   void run(() => toggleFavorite({ themeId: theme._id }));
                 }}
+                onDelete={
+                  session.profile && theme.owner?.handle === session.profile.handle
+                    ? () => {
+                        if (
+                          !window.confirm(
+                            `Delete “${theme.name}” permanently? Its saved versions, likes and saves are removed too. Anyone already using it keeps their copy.`,
+                          )
+                        )
+                          return;
+                        void run(
+                          () => removeTheme({ themeId: theme._id }),
+                          `Deleted “${theme.name}”.`,
+                        );
+                      }
+                    : undefined
+                }
               />
             ))}
           </div>
