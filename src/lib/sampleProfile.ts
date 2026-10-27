@@ -450,11 +450,13 @@ export function sampleProfileBody(
       )
     : "";
 
+  const customPosition = s.layout.customHtmlPosition ?? "bottom";
+  const customLeft = customPosition === "left" ? customBox : "";
   const columns =
     s.layout.columns === 1
-      ? `<div style="margin-bottom:8px">${picture}${playerLeft}${contact}</div><div>${rightBoxes}${leftBoxes}${playerRight}</div>`
+      ? `<div style="margin-bottom:8px">${picture}${playerLeft}${contact}${customLeft}</div><div>${rightBoxes}${leftBoxes}${playerRight}</div>`
       : `<div style="display:flex;gap:8px;align-items:flex-start">` +
-        `<div class="ms-column" style="flex:0 0 24%;min-width:170px">${picture}${playerLeft}${contact}${leftBoxes}</div>` +
+        `<div class="ms-column" style="flex:0 0 24%;min-width:170px">${picture}${playerLeft}${contact}${customLeft}${leftBoxes}</div>` +
         `<div class="ms-column" style="flex:1 1 auto;min-width:0">${rightBoxes}${playerRight}</div>` +
         `</div>`;
 
@@ -493,6 +495,7 @@ export function sampleProfileBody(
       <div class="ms-profile-body" data-ms-part="text">
         ${hearts}${decorations}
         ${banner}
+        ${customPosition === "top" && customBox ? `<div style="padding:8px 8px 0">${customBox}</div>` : ""}
         <div style="padding:8px">
           <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;flex-wrap:wrap;gap:6px">
             <div style="font-size:16px;font-weight:bold" class="ms-heading">${escapeHtml(data.displayName)}</div>
@@ -501,7 +504,7 @@ export function sampleProfileBody(
           ${tabs}
           ${playerTop ? `<div style="margin-bottom:8px">${playerTop}</div>` : ""}
           ${columns}
-          ${customBox}
+          ${customPosition === "bottom" ? customBox : ""}
         </div>
       </div>
     </div>

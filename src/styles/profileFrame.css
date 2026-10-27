@@ -22,6 +22,9 @@
 
 .ms-profile {
   background-color: #e5e5e5;
+  /* keep every z-index a member's own CSS uses inside this stacking context,
+     so a decorative overlay can never paint over the site's navigation */
+  isolation: isolate;
   /* A member's page can carry custom CSS, and a saved banner can be any size:
      the page itself must still fit the space it is given. `clip` (not `hidden`)
      keeps overflowing decoration from widening the site without turning the

@@ -337,11 +337,33 @@ const schema = defineSchema(
       createdAt: v.number(),
     })
       .index("by_event", ["eventId"])
-      .index("by_profile", ["profileId"]),
+      .index("by_profile", ["profileId"]),    /* ---------------------------------------------------------------- */
+    /*  Profile code assets (uploaded pictures, GIFs and fonts)          */
+    /* ---------------------------------------------------------------- */
+
+    /**
+     * Files a member uploaded for their own custom HTML/CSS. The URL is the
+     * Convex storage URL, so it stays valid after publishing, refreshing and
+     * opening the profile on another device. Deleting the row also deletes the
+     * stored file.
+     */
+    profileAssets: defineTable({
+      profileId: v.id("profiles"),
+      kind: v.union(v.literal("image"), v.literal("font")),
+      url: v.string(),
+      storageId: v.optional(v.id("_storage")),
+      name: v.string(),
+      // measured in the browser before upload; lets the editor show the
+      // picture's real dimensions and write them into <img> markup
+      width: v.optional(v.number()),
+      height: v.optional(v.number()),
+      createdAt: v.number(),
+    }).index("by_profile", ["profileId", "createdAt"]),
 
     /* ---------------------------------------------------------------- */
     /*  Themes / layouts                                                */
     /* ---------------------------------------------------------------- */
+
     themes: defineTable({
       // Missing for the site's own pre-built layouts, which belong to no
       // member account (see `curator`).

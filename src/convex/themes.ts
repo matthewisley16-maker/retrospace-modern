@@ -17,6 +17,7 @@ import {
   safeLinkUrl,
   sanitizeScopedCss,
   withMemberBoxSizes,
+  withMemberCode,
   type ThemeCategory,
   type ThemeSettings,
 } from "./lib/themeCore";
@@ -383,6 +384,7 @@ export const create = mutation({
     category: v.string(),
     tags: v.optional(v.array(v.string())),
     settings: v.optional(v.any()),
+    customCss: v.optional(v.string()),
     publish: v.optional(v.boolean()),
     remixOf: v.optional(v.id("themes")),
     imageRefs: v.optional(v.array(v.string())),
@@ -394,6 +396,9 @@ export const create = mutation({
     const name = cleanLine(args.name, 60);
     if (name.length < 3) throw new Error("Give your layout a name (3+ characters).");
     const settings = normalizeSettings(args.settings);
+    if (args.customCss !== undefined) {
+      settings.advancedCss = sanitizeScopedCss(args.customCss);
+    }
     const css = buildThemeCss(settings, settings.advancedCss);
 
     let remixOfName: string | undefined;
@@ -485,7 +490,8 @@ export const update = mutation({
       tags: args.tags !== undefined ? args.tags.slice(0, 6).map((tag) => cleanLine(tag, 20)) : theme.tags,
       settings,
       css,
-      published: args.publish ?? theme.published,      imageRefs:
+      published: args.publish ?? theme.published,
+      imageRefs:
         args.imageRefs !== undefined ? cleanImageRefs(args.imageRefs) : theme.imageRefs,
       imageCredits:
         args.imageCredits !== undefined
@@ -580,8 +586,11 @@ export const useTheme = mutation({
     if (!theme) throw new Error("That layout no longer exists.");
     // a stored size no longer fitting the new theme is clamped rather than
     // silently discarded
-    const settings = withMemberBoxSizes(
-      normalizeSettings(theme.settings),
+    const settings = withMemberCode(
+      withMemberBoxSizes(
+        normalizeSettings(theme.settings),
+        me.themeSettings,
+      ),
       me.themeSettings,
     );
     const css = buildThemeCss(settings, settings.advancedCss);

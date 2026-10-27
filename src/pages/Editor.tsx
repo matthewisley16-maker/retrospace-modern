@@ -1,6 +1,7 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ProfileBoard, type BoardProfile } from "@/components/ProfileBoard";
+import { ProfileCodeStudio, type CodeTab, type ProfileAssetRow } from "@/components/ProfileCodeStudio";
 import { ThemeGallery } from "@/components/ThemeGallery";
 import {
   Box,
@@ -49,7 +50,12 @@ import type { Track } from "@/components/MusicPlayer";
 import { profileTracks } from "@/lib/profileSong";
 import { useSession } from "@/lib/session";
 import { useSubmit } from "@/lib/useSubmit";
-import { audioFileProblem, imageFileProblem, uploadToStorage } from "@/lib/upload";
+import {
+  audioFileProblem,
+  fontFileProblem,
+  imageFileProblem,
+  uploadToStorage,
+} from "@/lib/upload";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -239,6 +245,40 @@ function backgroundIsPicture(value: string) {
   return /^(https?:|data:image\/|blob:|\/|\.{1,2}\/)/i.test(value.trim());
 }
 
+/**
+ * The picture's own pixel size, measured in the browser before upload. The
+ * editor uses it to show dimensions and to put real width/height attributes
+ * on inserted <img> markup. A file the browser cannot decode simply uploads
+ * without dimensions.
+ */
+async function measureImage(
+  file: File,
+): Promise<{ width?: number; height?: number }> {
+  try {
+    if (typeof createImageBitmap === "function") {
+      const bitmap = await createImageBitmap(file);
+      const size = { width: bitmap.width, height: bitmap.height };
+      bitmap.close();
+      return size;
+    }
+  } catch {
+    // fall through to an <img> measurement
+  }
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      resolve({ width: image.naturalWidth, height: image.naturalHeight });
+      URL.revokeObjectURL(url);
+    };
+    image.onerror = () => {
+      resolve({});
+      URL.revokeObjectURL(url);
+    };
+    image.src = url;
+  });
+}
+
 function ColorRow({
   label,
   value,
@@ -297,6 +337,9 @@ export default function Editor() {
   const setProfileSong = useMutation(api.profiles.setProfileSong);
   const clearProfileSong = useMutation(api.profiles.clearProfileSong);
   const myThemes = useQuery(api.themes.mine);
+  const profileAssets = useQuery(api.profileAssets.list);
+  const registerAsset = useMutation(api.profileAssets.register);
+  const removeAsset = useMutation(api.profileAssets.remove);
 
   const generateTheme = useAction(api.ai.generateTheme);
   const assistant = useAction(api.ai.assistant);
@@ -331,6 +374,27 @@ export default function Editor() {
   } | null>(null);
   const [cssText, setCssText] = useState("");
   const [htmlText, setHtmlText] = useState("");
+  const [codeTab, setCodeTab] = useState<CodeTab>("css");
+  // code is compiled into the preview a beat after typing stops, so a long
+  // stylesheet never makes the editor feel sticky
+  const [previewCode, setPreviewCode] = useState({ html: "", css: "" });
+  const [codeUpload, setCodeUpload] = useState<{
+    kind: "image" | "font";
+    percent: number;
+  } | null>(null);
+  // desktop / tablet / phone probe widths for the live preview
+  const [device, setDevice] = useState<"desktop" | "tablet" | "mobile">("desktop");
+  // the editor column can be dragged wider when a big stylesheet is open
+  const [panelWidth, setPanelWidth] = useState(() => {
+    try {
+      const stored = Number(window.localStorage.getItem("freeretrospace:editor-panel-width"));
+      return Number.isFinite(stored) ? Math.min(760, Math.max(300, stored)) : 380;
+    } catch {
+      return 380;
+    }
+  });
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const draggingPanel = useRef(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [aiOn, setAiOn] = useState<boolean | null>(null);
 
@@ -431,7 +495,60 @@ export default function Editor() {
       .catch(() => setProviderInfo({ google: false, requiredEnv: { google: [] } }));
   }, [ready, profile, themeParam, themeDoc, presetParam, aiStatus, imageProviders]);
 
-  const css = useMemo(() => buildThemeCss(draft, cssText), [draft, cssText]);
+  // what the preview and the published page are built from: the saved layout
+  // plus the code currently in the editors. Typing is live; nothing is saved
+  // until the member presses Save.
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setPreviewCode({ html: htmlText, css: cssText }),
+      220,
+    );
+    return () => window.clearTimeout(timer);
+  }, [htmlText, cssText]);
+
+  const previewSettings = useMemo<ThemeSettings>(
+    () => ({ ...draft, customHtml: previewCode.html, advancedCss: previewCode.css }),
+    [draft, previewCode],
+  );
+  const css = useMemo(
+    () => buildThemeCss(previewSettings, previewCode.css),
+    [previewSettings, previewCode],
+  );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        "freeretrospace:editor-panel-width",
+        String(panelWidth),
+      );
+    } catch {
+      // private mode: the editor still works, the width just is not remembered
+    }
+  }, [panelWidth]);
+
+  useEffect(() => {
+    function move(event: PointerEvent) {
+      if (!draggingPanel.current) return;
+      const bounds = layoutRef.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const widest = Math.min(760, Math.max(300, bounds.width - 320));
+      setPanelWidth(Math.min(widest, Math.max(300, event.clientX - bounds.left)));
+    }
+    function release() {
+      if (!draggingPanel.current) return;
+      draggingPanel.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, []);
 
   /**
    * Pictures this member already put on the site: their own uploads (profile
@@ -665,7 +782,7 @@ export default function Editor() {
       const row = profile as unknown as Record<string, unknown> | undefined;
       return String(row?.[target.field] ?? "");
     }
-    return target.field === "banner.title" ? draft.banner.title : draft.customHtml;
+    return target.field === "banner.title" ? draft.banner.title : htmlText;
   }
 
   function openTextEdit(target: TextTarget) {
@@ -689,6 +806,7 @@ export default function Editor() {
     if (!edit || edit.target.kind !== "layout") return;
     const field = edit.target.field;
     // layout text is part of the theme, so the preview follows every keystroke
+    if (field === "customHtml") setHtmlText(value);
     setDraft((current) =>
       normalizeSettings(
         field === "banner.title"
@@ -699,7 +817,12 @@ export default function Editor() {
   }
 
   function cancelTextEdit() {
-    if (textEdit?.target.kind === "layout") setDraft(textEdit.originalSettings);
+    if (textEdit?.target.kind === "layout") {
+      setDraft(textEdit.originalSettings);
+      if (textEdit.target.field === "customHtml") {
+        setHtmlText(textEdit.originalSettings.customHtml);
+      }
+    }
     setTextEdit(null);
   }
 
@@ -712,11 +835,15 @@ export default function Editor() {
         await updateProfile(profilePatch(edit.target.field, edit.value));
       } else {
         // one authoritative store for layout text: the profile's theme settings
-        const next =
+        const next: ThemeSettings =
           edit.target.field === "banner.title"
             ? { ...draft, banner: { ...draft.banner, title: edit.value } }
             : { ...draft, customHtml: edit.value };
-        await saveTheme({ settings: next, customCss: cssText });
+        await saveTheme({
+          settings: { ...next, customHtml: edit.target.field === "customHtml" ? edit.value : htmlText },
+          customCss: cssText,
+        });
+        if (edit.target.field === "customHtml") setHtmlText(edit.value);
         setSavedAt(Date.now());
       }
       setTextEdit(null);
@@ -889,7 +1016,7 @@ export default function Editor() {
             .map((tag) => tag.trim())
             .filter(Boolean)
             .slice(0, 6),
-          settings: draft,
+          settings: { ...draft, customHtml: htmlText },
           customCss: cssText,
           publish: false,
           note: "Saved as a draft",
@@ -908,7 +1035,8 @@ export default function Editor() {
           .map((tag) => tag.trim())
           .filter(Boolean)
           .slice(0, 6),
-        settings: draft,
+        settings: { ...draft, customHtml: htmlText },
+        customCss: cssText,
         publish: false,
         imageRefs,
         imageCredits: mediaCredits,
@@ -1128,9 +1256,54 @@ export default function Editor() {
     }
   }
 
+  /**
+   * Uploads a picture, GIF or font for the code editor. The file is stored in
+   * Convex storage, then registered on the member's asset shelf so the editor
+   * can show it, insert its URL and delete it later.
+   */
+  async function uploadCodeAsset(file: File, kind: "image" | "font") {
+    const problem = kind === "image" ? imageFileProblem(file) : fontFileProblem(file);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
+    setCodeUpload({ kind, percent: 0 });
+    try {
+      const size = kind === "image" ? await measureImage(file) : {};
+      const uploadUrl = await generateUploadUrl();
+      const storageId = await uploadToStorage(uploadUrl, file, (percent) =>
+        setCodeUpload({ kind, percent }),
+      );
+      const asset = await registerAsset({
+        storageId: storageId as Id<"_storage">,
+        name: file.name || (kind === "font" ? "font" : "picture"),
+        kind,
+        ...size,
+      });
+      setOk(`${asset.name} uploaded — insert it from your asset shelf.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That upload did not finish.");
+    } finally {
+      setCodeUpload(null);
+    }
+  }
+
+  function deleteCodeAsset(asset: ProfileAssetRow) {
+    void run(async () => {
+      await removeAsset({ assetId: asset._id as Id<"profileAssets"> });
+    }, `“${asset.name}” deleted from your asset shelf.`);
+  }
+
   function saveProfile() {
     void run(async () => {
-      await saveTheme({ settings: draft, customCss: cssText });
+      await saveTheme({
+        settings: { ...draft, customHtml: htmlText },
+        customCss: cssText,
+      });
+      setDraft((current) =>
+        normalizeSettings({ ...current, customHtml: htmlText, advancedCss: cssText }),
+      );
       setSavedAt(Date.now());
     }, "Saved. Your profile is wearing it right now.");
   }
@@ -1145,7 +1318,7 @@ export default function Editor() {
           description: themeDescription,
           category: themeCategory,
           tags: themeTags.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 6),
-          settings: draft,
+          settings: { ...draft, customHtml: htmlText },
           customCss: cssText,
           publish: true,
           note: "Saved and published from the editor",
@@ -1160,7 +1333,8 @@ export default function Editor() {
         description: themeDescription,
         category: themeCategory,
         tags: themeTags.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 6),
-        settings: draft,
+        settings: { ...draft, customHtml: htmlText },
+        customCss: cssText,
         publish: true,
         imageRefs,
         imageCredits: mediaCredits,
@@ -1209,7 +1383,24 @@ export default function Editor() {
           <b>Live preview</b>{" "}
           <span className="retro-meta">click anything to edit it</span>
         </span>
-        <span style={{ display: "flex", gap: 3 }}>
+        <span style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+          {(
+            [
+              ["desktop", "desktop"],
+              ["tablet", "tablet"],
+              ["mobile", "phone"],
+            ] as const
+          ).map(([id, label]) => (
+            <Btn
+              key={id}
+              small
+              className={device === id ? "is-active" : undefined}
+              onClick={() => setDevice(id)}
+              title={`Preview at ${label} width`}
+            >
+              {label}
+            </Btn>
+          ))}
           <Btn small onClick={undo} disabled={history.length === 0}>
             ↩ undo
           </Btn>
@@ -1277,26 +1468,36 @@ export default function Editor() {
           </Btn>
         </div>
       ) : null}
-      <div className="editor-preview">
-        <ProfileBoard
-          profile={sample}
-          settings={draft}
-          css={css}
-          tracks={songTracks}
-          top8={top8}
-          friendsCount={friends?.total ?? 0}
-          hidePlayer={profile?.profileSongHidden}
-          onSelectPart={selectPart}
-          selectedPart={selected}
-          onEditText={openTextEdit}
-          editingText={textEdit?.target ?? null}
-          onReorderSection={reorderSection}
-          onResizeBox={resizeBox}
-        />
+      <div className="editor-preview" data-device={device}>
+        <div
+          className="editor-preview-page"
+          style={{
+            width:
+              device === "desktop" ? "100%" : device === "tablet" ? 820 : 390,
+            maxWidth: "100%",
+            margin: "0 auto",
+          }}
+        >
+          <ProfileBoard
+            profile={sample}
+            settings={previewSettings}
+            css={css}
+            tracks={songTracks}
+            top8={top8}
+            friendsCount={friends?.total ?? 0}
+            hidePlayer={profile?.profileSongHidden}
+            onSelectPart={selectPart}
+            selectedPart={selected}
+            onEditText={openTextEdit}
+            editingText={textEdit?.target ?? null}
+            onReorderSection={reorderSection}
+            onResizeBox={resizeBox}
+          />
+        </div>
       </div>
       <div className="retro-meta" style={{ marginTop: 4 }}>
         CSS size: {css.length.toLocaleString()} characters ·{" "}
-        {draft.advancedCss ? "custom CSS attached" : "no custom CSS"}
+        {cssText.trim() ? "custom CSS attached" : "no custom CSS"}
         {savedAt ? ` · saved ${new Date(savedAt).toLocaleTimeString()}` : ""}
       </div>
     </div>
@@ -1332,7 +1533,11 @@ export default function Editor() {
             key={entry.id}
             type="button"
             className={panel === entry.id ? "active" : ""}
-            onClick={() => setPanel(entry.id)}
+            onClick={() => {
+              setPanel(entry.id);
+              if (entry.id === "html") setCodeTab("html");
+              if (entry.id === "css") setCodeTab("css");
+            }}
           >
             {entry.label}
           </button>
@@ -3099,134 +3304,57 @@ export default function Editor() {
           </>
         ) : null}
 
-        {panel === "html" ? (
+        {panel === "html" || panel === "css" ? (
           <>
             <div className="editor-crosslink">
-              Your HTML appears in a box on the same profile as the rest of the
-              theme.{" "}
+              Your code is compiled into the same profile the simple controls
+              edit — both live on the same page, and the preview on the right
+              follows every keystroke.{" "}
               <button type="button" className="retro-linkish" onClick={() => setPanel("start")}>
                 back to the simple controls
               </button>
               {" · "}
-              <button type="button" className="retro-linkish" onClick={() => setPanel("css")}>
-                write CSS instead
-              </button>
-            </div>
-            <Notice kind="info">
-              Write your own HTML for a box on your profile. It is cleaned
-              before it is saved: scripts, frames and event handlers are
-              removed, links must be https, and the result only ever renders
-              inside your profile area.
-            </Notice>
-            <Field label={`Your own HTML (${htmlText.length} characters)`}>
-              <TextArea
-                rows={10}
-                value={htmlText}
-                onChange={(event) => setHtmlText(event.target.value)}
-                spellCheck={false}
-                style={{ fontFamily: "'Lucida Console', Monaco, monospace", fontSize: 11 }}
-                placeholder={`<div class="ms-box">\n  <div class="ms-box-header">top 8 forever</div>\n  <div class="ms-box-body">\n    <marquee>add me to your top 8 and i'll add you back</marquee>\n    <img src="https://example.com/butterfly.gif" width="80" alt="butterfly" />\n  </div>\n</div>`}
-              />
-            </Field>
-            <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
-              <Btn
-                small
-                variant="primary"
-                onClick={() =>
-                  apply((settings) => ({ ...settings, customHtml: htmlText }))
-                }
-              >
-                apply HTML to preview
-              </Btn>
-              <Btn
-                small
-                onClick={() =>
-                  apply((settings) => ({ ...settings, customHtml: "" }))
-                }
-              >
-                remove this box
-              </Btn>
-            </div>
-            <p className="retro-meta">
-              Allowed tags: div, span, p, b, i, u, em, strong, small, big,
-              center, font, marquee, img, a, ul, ol, li, table, tr, td, h1-h6.
-              Allowed attributes: style, class, src, href, width, height, align,
-              color, bgcolor, alt, title. Everything else — scripts, iframes,
-              forms, onload/onclick, javascript: links — is stripped before the
-              HTML is stored.
-            </p>
-          </>
-        ) : null}
-
-        {panel === "css" ? (
-          <>
-            <div className="editor-crosslink">
-              Same theme, typed by hand. Your CSS is scoped to your profile and
-              shows up in the preview immediately — the simple editor keeps
-              working on top of it.{" "}
-              <button type="button" className="retro-linkish" onClick={() => setPanel("start")}>
-                back to the simple controls
-              </button>
-              {" · "}
-              <button type="button" className="retro-linkish" onClick={() => setPanel("html")}>
-                write HTML instead
-              </button>
-            </div>
-            <Notice kind="info">
-              This is the advanced view. Everything you type is cleaned and
-              scoped to your profile only — positioning tricks, imports and
-              scripts are removed for safety.
-            </Notice>
-            <Field label={`Your custom CSS (${cssText.length} characters)`}>
-              <TextArea
-                rows={12}
-                value={cssText}
-                onChange={(event) => setCssText(event.target.value)}
-                spellCheck={false}
-                style={{ fontFamily: "'Lucida Console', Monaco, monospace", fontSize: 11 }}
-                placeholder={`/* examples */\n.ms-box-header { letter-spacing: 1px; }\n.ms-profile .ms-pic img { border-color: #ff2fd0; }\n.ms-box { box-shadow: 2px 2px 0 #000; }`}
-              />
-            </Field>
-            <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
-              <Btn
-                small
-                onClick={() =>
-                  apply((settings) => ({ ...settings, advancedCss: cssText }))
-                }
-              >
-                apply CSS to preview
-              </Btn>
-              <Btn
-                small
-                onClick={() => {
-                  void navigator.clipboard
-                    .writeText(cssText)
-                    .then(() => setOk("CSS copied."))
-                    .catch(() => setError("Clipboard blocked by the browser."));
-                }}
-              >
-                copy my CSS
-              </Btn>
               <BtnLink to="/learn" small>
-                learn CSS
+                learning centre
               </BtnLink>
             </div>
-            <p className="retro-meta">
-              Allowed: colours, fonts, borders, spacing, backgrounds, shadows,
-              transforms. Blocked: <code>position: fixed</code>,{" "}
-              <code>@import</code>, <code>url(javascript:…)</code>, scripts.
-            </p>
-            <Field label="The generated CSS for this layout (read only)">
-              <TextArea
-                rows={8}
-                readOnly
-                value={css}
-                style={{ fontFamily: "'Lucida Console', Monaco, monospace", fontSize: 10 }}
-              />
-            </Field>
-            <BtnLink to="/learn" small>
-              Open the CSS learning centre
-            </BtnLink>
+            <ProfileCodeStudio
+              html={htmlText}
+              css={cssText}
+              onHtmlChange={setHtmlText}
+              onCssChange={setCssText}
+              tab={codeTab}
+              onTabChange={(next) => {
+                setCodeTab(next);
+                if (next === "html") setPanel("html");
+                else if (next === "css") setPanel("css");
+              }}
+              assets={profileAssets as ProfileAssetRow[] | undefined}
+              uploading={codeUpload}
+              onUpload={uploadCodeAsset}
+              onDeleteAsset={deleteCodeAsset}
+              onNotice={(message) => {
+                setError(null);
+                setOk(message);
+              }}
+              onSave={saveProfile}
+              onResetCode={() => {
+                setHtmlText("");
+                setCssText("");
+                setDraft((current) =>
+                  normalizeSettings({ ...current, customHtml: "", advancedCss: "" }),
+                );
+                setOk("Custom code removed from the editor — press Save to apply it.");
+              }}
+              placement={draft.layout.customHtmlPosition}
+              onPlacementChange={(value) =>
+                apply((settings) => ({
+                  ...settings,
+                  layout: { ...settings.layout, customHtmlPosition: value },
+                }))
+              }
+              backupKey={`freeretrospace:profile-code-backup:${profile?.handle ?? "guest"}`}
+            />
           </>
         ) : null}
       </div>
@@ -3346,8 +3474,46 @@ export default function Editor() {
         </div>
       </div>
 
-      <div className="editor-layout">
-        <div style={{ flex: "0 1 380px", minWidth: 300 }}>{editor}</div>
+      <div className="editor-layout" ref={layoutRef}>
+        <div
+          className="editor-panel-column"
+          style={{
+            flex: `0 1 ${panelWidth}px`,
+            minWidth: 300,
+            maxWidth: 760,
+            width: `min(${panelWidth}px, 100%)`,
+          }}
+        >
+          {editor}
+        </div>
+        <div
+          className="editor-split"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the editor and preview"
+          aria-valuenow={panelWidth}
+          aria-valuemin={300}
+          aria-valuemax={760}
+          tabIndex={0}
+          onPointerDown={(event) => {
+            draggingPanel.current = true;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            document.body.style.cursor = "col-resize";
+            document.body.style.userSelect = "none";
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              setPanelWidth((width) => Math.max(300, width - 24));
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              setPanelWidth((width) => Math.min(760, width + 24));
+            }
+          }}
+          title="Drag to resize the editor"
+        >
+          <span aria-hidden="true">⋮⋮</span>
+        </div>
         <div style={{ flex: "1 1 560px", minWidth: 0 }}>{preview}</div>
       </div>
 
@@ -3361,9 +3527,10 @@ export default function Editor() {
           your account, and every change can be undone.
         </p>
         <p className="retro-meta" style={{ marginBottom: 0 }}>
-          Saved layouts are validated on the server: colours are checked, images
-          must be https, and custom CSS is restricted to a safe property list and
-          scoped to your profile.
+          Saved layouts are validated on the server: colours are checked,
+          pictures must be https, HTML is scrubbed of scripts and frames, and
+          custom CSS is compiled and scoped to your own profile. Line-numbered
+          warnings appear under the code editor whenever something is removed.
         </p>
       </Box>
     </div>

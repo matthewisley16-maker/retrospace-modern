@@ -47,7 +47,7 @@ export function profilePatch(field: ProfileTextField, value: string): ProfilePat
 
 export const LAYOUT_TEXT_FIELDS = {
   "banner.title": { label: "Banner words", max: 80, multiline: false },
-  customHtml: { label: "Custom box (HTML)", max: 12000, multiline: true },
+  customHtml: { label: "Custom code (HTML)", max: 30000, multiline: true },
 } as const;
 
 export type LayoutTextField = keyof typeof LAYOUT_TEXT_FIELDS;

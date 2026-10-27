@@ -688,6 +688,27 @@ export function ProfileBoard({
   });
 
   const customHtml = sanitizeCustomHtml(settings.customHtml);
+  // old saved layouts predate the placement option: keep their box at the end
+  const customPlacement = settings.layout.customHtmlPosition ?? "bottom";
+  const customBox = customHtml ? (
+    <div
+      id="ms-customHtml"
+      className={`ms-box${onResizeBox ? " ms-box-resizable" : ""}${
+        settings.layout.sizes?.customHtml ? " ms-box-sized" : ""
+      }${resizingKey === "customHtml" ? " ms-box-resizing" : ""}`}
+      style={boxSizeStyle(settings.layout.sizes?.customHtml)}
+    >
+      <div className="ms-box-header">My own HTML</div>
+      {/* a div, not a span: member HTML is allowed to contain blocks */}
+      {textSpan(
+        { kind: "layout", field: "customHtml" },
+        <div dangerouslySetInnerHTML={{ __html: customHtml }} />,
+        "ms-box-body ms-custom-html",
+        "div",
+      )}
+      {handlesFor("customHtml", "My own HTML")}
+    </div>
+  ) : null;
 
   const hearts = settings.effects.fallingHearts ? (
     <div className="ms-falling-hearts">
@@ -735,6 +756,10 @@ export function ProfileBoard({
               {textSpan({ kind: "layout", field: "banner.title" }, bannerTitle)}
             </div>
           </div>
+
+          {customPlacement === "top" ? (
+            <div style={{ padding: "8px 8px 0" }}>{customBox}</div>
+          ) : null}
 
           <div style={{ padding: 8 }}>
             <div
@@ -791,6 +816,7 @@ export function ProfileBoard({
                   {picture}
                   {settings.musicPlayer.position === "left" ? player : null}
                   {contact}
+                  {customPlacement === "left" ? customBox : null}
                 </div>
                 <div>
                   {rightKeys.map(renderBox)}
@@ -806,6 +832,7 @@ export function ProfileBoard({
                       it here too would mount a second audio element */}
                   {settings.musicPlayer.position === "left" ? player : null}
                   {contact}
+                  {customPlacement === "left" ? customBox : null}
                   {leftKeys.map(renderBox)}
                 </div>
                 <div className="ms-column" style={{ flex: "1 1 auto", minWidth: 0 }}>
@@ -816,25 +843,7 @@ export function ProfileBoard({
             )}
 
             {/* member-written HTML, scrubbed before it ever reaches the DOM */}
-            {customHtml ? (
-              <div
-                id="ms-customHtml"
-                className={`ms-box${onResizeBox ? " ms-box-resizable" : ""}${
-                  settings.layout.sizes?.customHtml ? " ms-box-sized" : ""
-                }${resizingKey === "customHtml" ? " ms-box-resizing" : ""}`}
-                style={boxSizeStyle(settings.layout.sizes?.customHtml)}
-              >
-                <div className="ms-box-header">My own HTML</div>
-                {/* a div, not a span: member HTML is allowed to contain blocks */}
-                {textSpan(
-                  { kind: "layout", field: "customHtml" },
-                  <span dangerouslySetInnerHTML={{ __html: customHtml }} />,
-                  "ms-box-body ms-custom-html",
-                  "div",
-                )}
-                {handlesFor("customHtml", "My own HTML")}
-              </div>
-            ) : null}
+            {customPlacement === "bottom" ? customBox : null}
           </div>
         </div>
       </div>

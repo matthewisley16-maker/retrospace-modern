@@ -562,9 +562,10 @@ export default function ThemeDetail() {
 
           <Box title="Safe by design">
             <p style={{ marginTop: 0 }} className="retro-meta">
-              Every layout is rendered inside a sandboxed frame. Custom CSS is
-              restricted to a property whitelist and scoped to the profile, so a
-              layout can never touch the rest of the site or anyone's account.
+              Previews run inside a sandboxed frame. A layout's CSS is compiled
+              and scoped to the profile, and its HTML is scrubbed of scripts,
+              frames and event handlers, so it can never touch the rest of the
+              site or anyone's account.
             </p>
             <BtnLink to="/learn" small>
               How layouts work

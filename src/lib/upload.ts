@@ -6,6 +6,7 @@
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
+export const MAX_FONT_BYTES = 4 * 1024 * 1024;
 
 const IMAGE_TYPES = [
   "image/png",
@@ -15,9 +16,25 @@ const IMAGE_TYPES = [
   "image/gif",
   "image/avif",
   "image/bmp",
+  "image/svg+xml",
 ];
 
-const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|avif|bmp)$/i;
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|avif|bmp|svg)$/i;
+
+const FONT_TYPES = [
+  "font/woff2",
+  "font/woff",
+  "font/ttf",
+  "font/otf",
+  "application/font-woff",
+  "application/font-woff2",
+  "application/x-font-woff",
+  "application/x-font-ttf",
+  "application/x-font-opentype",
+  "application/vnd.ms-opentype",
+];
+
+const FONT_EXTENSIONS = /\.(woff2?|ttf|otf)$/i;
 
 const AUDIO_TYPES = [
   "audio/mpeg",
@@ -46,6 +63,7 @@ const CONTENT_TYPES: Record<string, string> = {
   gif: "image/gif",
   avif: "image/avif",
   bmp: "image/bmp",
+  svg: "image/svg+xml",
   mp3: "audio/mpeg",
   ogg: "audio/ogg",
   wav: "audio/wav",
@@ -53,6 +71,10 @@ const CONTENT_TYPES: Record<string, string> = {
   aac: "audio/aac",
   flac: "audio/flac",
   webm: "audio/webm",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
+  otf: "font/otf",
 };
 
 /**
@@ -80,10 +102,25 @@ export function imageFileProblem(file: File): string | null {
     ((!type || type === "application/octet-stream") &&
       IMAGE_EXTENSIONS.test(file.name));
   if (!looksLikeImage) {
-    return `${file.type || "That file type"} is not a picture we can show. Use PNG, JPG, WebP, GIF or AVIF.`;
+    return `${file.type || "That file type"} is not a picture we can show. Use PNG, JPG, WebP, GIF, AVIF or SVG.`;
   }
   if (file.size > MAX_IMAGE_BYTES) {
     return `That picture is ${megabytes(file.size)} — the limit is ${megabytes(MAX_IMAGE_BYTES)}.`;
+  }
+  return null;
+}
+
+export function fontFileProblem(file: File): string | null {
+  if (file.size === 0) return "That file is empty. Pick another font.";
+  const type = file.type.toLowerCase();
+  // browsers disagree about font MIME types, so the extension is trusted too
+  const looksLikeFont =
+    FONT_TYPES.includes(type) || FONT_EXTENSIONS.test(file.name);
+  if (!looksLikeFont) {
+    return `${file.type || "That file type"} is not a font we can load. Use WOFF2, WOFF, TTF or OTF.`;
+  }
+  if (file.size > MAX_FONT_BYTES) {
+    return `That font is ${megabytes(file.size)} — the limit is ${megabytes(MAX_FONT_BYTES)}.`;
   }
   return null;
 }

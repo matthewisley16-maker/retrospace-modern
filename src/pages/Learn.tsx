@@ -178,8 +178,8 @@ const FAQ = [
     a: ".ms-profile .ms-page-bg — that is the element that holds the tiled image, so background-image, background-repeat and background-position all live there. The flat fallback colour is on .ms-profile itself.",
   },
   {
-    q: "Why did my CSS disappear when I saved?",
-    a: "The server strips anything unsafe: position: fixed, @import, javascript: URLs, scripts and iframe tags. It also only allows a list of visual properties. If a whole rule vanishes, it probably used a blocked property.",
+    q: "Why did part of my CSS disappear when I saved?",
+    a: "Only genuinely unsafe code is removed: javascript: URLs, CSS expressions, scripts, frames and forms. position: fixed is changed to absolute so it cannot float over the site. Imports are limited to font providers (Google Fonts, Bunny Fonts, Fontshare, Adobe Fonts, cdnfonts) because an arbitrary stylesheet could restyle the whole site. The editor lists every removed line with a warning.",
   },
   {
     q: "Can my layout affect other people's pages?",

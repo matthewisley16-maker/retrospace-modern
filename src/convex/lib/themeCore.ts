@@ -1,4 +1,10 @@
 import { Infer, v } from "convex/values";
+import {
+  compileProfileCss,
+  hasProfileHtml,
+  sanitizeProfileCss,
+  sanitizeProfileHtml,
+} from "./profileCode";
 
 /* ------------------------------------------------------------------ */
 /*  Validators                                                         */
@@ -125,6 +131,15 @@ export const themeSettingsValidator = v.object({
     order: v.array(v.string()),
     showContactBox: v.boolean(),
     showMoodEmoticon: v.boolean(),
+    /**
+     * Where the member's custom HTML box sits: above the built-in sections, in
+     * the left column, or at the end of the page (the classic position).
+     */
+    customHtmlPosition: v.union(
+      v.literal("top"),
+      v.literal("left"),
+      v.literal("bottom"),
+    ),
     /**
      * Sizes the member dragged in the visual editor, keyed by box key. Empty for
      * a layout nobody has resized, so every existing theme keeps its own
@@ -341,6 +356,31 @@ export function withMemberBoxSizes(
   return { ...settings, layout: { ...settings.layout, sizes } };
 }
 
+/**
+ * Keeps a member's own HTML/CSS when they switch to a layout that does not
+ * bring any of its own.
+ *
+ * Installing a community layout should give the installer that layout's code
+ * when it has some, but switching between catalogue looks must not silently
+ * delete a stylesheet the member wrote. Box sizes already work this way; this
+ * is the same rule for code.
+ */
+export function withMemberCode(
+  settings: ThemeSettings,
+  previous: ThemeSettings | undefined,
+): ThemeSettings {
+  if (!previous) return settings;
+  const mine = normalizeSettings(previous);
+  const next = { ...settings };
+  if (!next.advancedCss.trim() && mine.advancedCss.trim()) {
+    next.advancedCss = mine.advancedCss;
+  }
+  if (!next.customHtml.trim() && mine.customHtml.trim()) {
+    next.customHtml = mine.customHtml;
+  }
+  return next;
+}
+
 export const SECTION_LABELS: Record<SectionKey, string> = {
   aboutMe: "About me",
   whoIdLikeToMeet: "Who I'd like to meet",
@@ -506,6 +546,7 @@ export function defaultSettings(): ThemeSettings {
       order: [...SECTION_KEYS],
       showContactBox: true,
       showMoodEmoticon: true,
+      customHtmlPosition: "bottom",
       sizes: {},
     },
     musicPlayer: {
@@ -3018,308 +3059,43 @@ export function buildCss(settings: ThemeSettings): string {
 /*  Custom CSS sanitizer + scoper                                      */
 /* ------------------------------------------------------------------ */
 
-const ALLOWED_PROPERTIES = new Set([
-  "background",
-  "background-color",
-  "background-image",
-  "background-repeat",
-  "background-size",
-  "background-position",
-  "background-attachment",
-  "background-blend-mode",
-  "color",
-  "font",
-  "font-family",
-  "font-size",
-  "font-style",
-  "font-weight",
-  "font-variant",
-  "letter-spacing",
-  "line-height",
-  "text-align",
-  "text-decoration",
-  "text-shadow",
-  "text-transform",
-  "text-indent",
-  "border",
-  "border-top",
-  "border-right",
-  "border-bottom",
-  "border-left",
-  "border-color",
-  "border-width",
-  "border-style",
-  "border-radius",
-  "border-collapse",
-  "outline",
-  "box-shadow",
-  "margin",
-  "margin-top",
-  "margin-right",
-  "margin-bottom",
-  "margin-left",
-  "padding",
-  "padding-top",
-  "padding-right",
-  "padding-bottom",
-  "padding-left",
-  "width",
-  "height",
-  "min-width",
-  "max-width",
-  "min-height",
-  "max-height",
-  "display",
-  "float",
-  "clear",
-  "overflow",
-  "overflow-x",
-  "overflow-y",
-  "opacity",
-  "cursor",
-  "list-style",
-  "list-style-type",
-  "vertical-align",
-  "white-space",
-  "word-spacing",
-  "text-overflow",
-  "column-count",
-  "column-gap",
-  "gap",
-  "transform",
-  "transition",
-  "filter",
-  "mix-blend-mode",
-  "visibility",
-]);
-
-const FORBIDDEN_VALUE =
-  /(expression\s*\(|javascript:|vbscript:|behavior\s*:|binding\s*:|-moz-binding|@import|<\/?\s*(script|style|iframe|object|embed|link|meta)|\\|&#)/i;
-
-function safeDeclarationValue(property: string, value: string): string | null {
-  const v = value.trim();
-  if (!v || v.length > 260) return null;
-  if (FORBIDDEN_VALUE.test(v)) return null;
-  if (/url\s*\(/i.test(v)) {
-    const matches = [...v.matchAll(/url\s*\(\s*['"]?([^'")]+)['"]?\s*\)/gi)];
-    if (matches.length === 0) return null;
-    for (const match of matches) {
-      if (!safeImageUrl(match[1])) return null;
-    }
-  }
-  if (property === "position") return null;
-  if (/position\s*:\s*(fixed|sticky)/i.test(`${property}:${v}`)) return null;
-  return v;
-}
-
 /**
- * Sanitizes author CSS (property whitelist + value checks) and prefixes every
- * selector with the profile scope so a theme can never escape `.ms-profile`.
+ * Author CSS, compiled and scoped to `.ms-profile`.
+ *
+ * The actual parser lives in `lib/profileCode.ts`: it supports at-rules,
+ * keyframes, Grid/Flexbox, positioning, fonts and media queries instead of
+ * running a small property whitelist. Kept as a named export because profiles,
+ * layouts and older tests all save through this door.
  */
 export function sanitizeScopedCss(input: string, scope = ".ms-profile"): string {
-  if (!input) return "";
-  const source = input.replace(/\/\*[\s\S]*?\*\//g, "").slice(0, 20000);
-  const withoutAtRules = source
-    .replace(/@[^{}]*\{[^{}]*\}/g, "")
-    .replace(/@[^;{}]*;/g, "");
-
-  const out: string[] = [];
-  const blocks = withoutAtRules.matchAll(/([^{}]+)\{([^{}]*)\}/g);
-  let rules = 0;
-  for (const block of blocks) {
-    if (rules >= 300) break;
-    const rawSelector = block[1].trim();
-    const rawBody = block[2];
-    if (!rawSelector || rawSelector.length > 400) continue;
-    if (FORBIDDEN_VALUE.test(rawSelector)) continue;
-    if (!/^[a-zA-Z0-9\s.#_:>[\]="'~+*(),-]+$/.test(rawSelector)) continue;
-
-    const declarations: string[] = [];
-    for (const piece of rawBody.split(";")) {
-      const index = piece.indexOf(":");
-      if (index < 0) continue;
-      const property = piece.slice(0, index).trim().toLowerCase();
-      if (!ALLOWED_PROPERTIES.has(property)) continue;
-      const value = safeDeclarationValue(property, piece.slice(index + 1));
-      if (!value) continue;
-      declarations.push(`${property}: ${value}`);
-    }
-    if (declarations.length === 0) continue;
-
-    const scoped = rawSelector
-      .split(",")
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .map((part) => {
-        if (part.startsWith("&")) return `${scope}${part.slice(1)}`;
-        if (
-          part === scope ||
-          part.startsWith(`${scope} `) ||
-          part.startsWith(`${scope}.`) ||
-          part.startsWith(`${scope}:`) ||
-          part.startsWith(`${scope}#`) ||
-          part.startsWith(`${scope}[`)
-        ) {
-          return part;
-        }
-        return `${scope} ${part}`;
-      })
-      .join(", ");
-    if (!scoped) continue;
-    out.push(`${scoped} { ${declarations.join("; ")} }`);
-    rules += 1;
-  }
-  return out.join("\n");
+  return sanitizeProfileCss(input, scope);
 }
 
 /* ------------------------------------------------------------------ */
 /*  Member-written HTML (rendered only after being scrubbed)           */
 /* ------------------------------------------------------------------ */
 
-const HTML_ALLOWED_TAGS = new Set([
-  "a", "b", "big", "blockquote", "br", "center", "cite", "code", "dd", "del",
-  "div", "dl", "dt", "em", "font", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
-  "i", "img", "ins", "kbd", "li", "marquee", "ol", "p", "pre", "s", "small",
-  "span", "strike", "strong", "sub", "sup", "table", "tbody", "td", "tfoot",
-  "th", "thead", "tr", "tt", "u", "ul",
-]);
-
-const HTML_VOID_TAGS = new Set(["br", "hr", "img"]);
-
-const HTML_ALLOWED_ATTRS = new Set([
-  "align", "alt", "bgcolor", "border", "cellpadding", "cellspacing", "class",
-  "color", "colspan", "face", "height", "href", "hspace", "rowspan", "size",
-  "src", "style", "target", "title", "valign", "vspace", "width",
-]);
-
-/** Tags that can execute, load or frame something: removed with their content. */
-const HTML_BANNED = [
-  "script", "style", "iframe", "object", "embed", "link", "meta", "form",
-  "input", "button", "select", "textarea", "svg", "math", "base", "applet",
-  "frame", "frameset", "template", "audio", "video", "source",
-].join("|");
-
-function escapeText(value: string): string {
-  return value
-    .replace(/&(?![a-zA-Z#][a-zA-Z0-9]{0,8};)/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function safeHtmlUrl(value: string): string {
-  const url = value.trim();
-  if (!url) return "";
-  if (/^(https:\/\/|\/|#|mailto:)/i.test(url)) return url.slice(0, 500);
-  return "";
-}
-
-function safeInlineStyle(value: string): string {
-  return value
-    .replace(/[<>]/g, "")
-    .replace(
-      /(expression|javascript:|vbscript:|@import|behavior\s*:|-moz-binding)/gi,
-      "",
-    )
-    .replace(/position\s*:\s*fixed/gi, "position:static")
-    .slice(0, 400);
-}
-
-function sanitizeAttributes(raw: string): string {
-  const out: string[] = [];
-  const re =
-    /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
-  let match: RegExpExecArray | null;
-  let count = 0;
-  while ((match = re.exec(raw)) && count < 24) {
-    const name = match[1].toLowerCase();
-    if (!HTML_ALLOWED_ATTRS.has(name)) continue;
-    const value = match[2] ?? match[3] ?? match[4] ?? "";
-    let clean = "";
-    if (name === "href" || name === "src") {
-      clean = safeHtmlUrl(value);
-      if (!clean) continue;
-      if (name === "src" && !/^https:\/\//i.test(clean)) continue;
-    } else if (name === "style") {
-      clean = safeInlineStyle(value);
-      if (!clean) continue;
-    } else if (name === "class") {
-      clean = value.replace(/[^a-zA-Z0-9_ -]/g, "").slice(0, 120);
-      if (!clean) continue;
-    } else if (/^(width|height|size|border|colspan|rowspan|hspace|vspace)$/.test(name)) {
-      clean = value.replace(/[^0-9%px]/gi, "").slice(0, 12);
-      if (!clean) continue;
-    } else {
-      clean = value.replace(/[<>&"]/g, "").slice(0, 120);
-      if (name === "color" || name === "bgcolor") {
-        clean = clean.replace(/[^#0-9a-zA-Z(),. ]/g, "").slice(0, 40);
-      }
-    }
-    out.push(`${name}="${clean.replace(/"/g, "&quot;")}"`);
-    count += 1;
-  }
-  // a new tab opened from member HTML must not be able to reach back into the
-  // app through window.opener
-  if (
-    out.some((attr) => attr.startsWith("target=")) &&
-    !out.some((attr) => attr.startsWith("rel="))
-  ) {
-    out.push('rel="noopener noreferrer nofollow"');
-  }
-  return out.length ? ` ${out.join(" ")}` : "";
-}
-
 /**
- * Scrubs member-written HTML down to a decorative subset: no scripts, no
- * frames, no event handlers, no javascript: URLs, no fixed positioning. The
- * result is safe to drop into a profile (and still cannot script the app),
- * and the editor preview also runs it inside a sandboxed iframe.
+ * The profile HTML sanitizer.
+ *
+ * The parser lives in `lib/profileCode.ts`; it keeps sections, figures,
+ * tables, details, audio, pictures and data/ARIA attributes, and removes
+ * scripts, frames, event handlers and unsafe URLs. `sanitizeProfileHtml`
+ * returns the same markup the editor preview shows, so the published page
+ * cannot render differently from what the member approved.
  */
 export function sanitizeCustomHtml(input: unknown): string {
-  if (typeof input !== "string" || !input.trim()) return "";
-  const source = input
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(new RegExp(`<(${HTML_BANNED})\\b[\\s\\S]*?<\\/\\1\\s*>`, "gi"), "")
-    .replace(new RegExp(`<\\/?(${HTML_BANNED})\\b[^>]*>`, "gi"), "")
-    .slice(0, 12000);
-
-  const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
-  let out = "";
-  let last = 0;
-  let tags = 0;
-  let match: RegExpExecArray | null;
-  while ((match = tagRe.exec(source)) && tags < 600) {
-    out += escapeText(source.slice(last, match.index));
-    last = tagRe.lastIndex;
-    tags += 1;
-    const closing = match[0].startsWith("</");
-    const tag = match[1].toLowerCase();
-    if (!HTML_ALLOWED_TAGS.has(tag)) continue;
-    if (closing) {
-      if (HTML_VOID_TAGS.has(tag)) continue;
-      out += `</${tag}>`;
-      continue;
-    }
-    const attrs = sanitizeAttributes(match[2] ?? "");
-    out += HTML_VOID_TAGS.has(tag) ? `<${tag}${attrs} />` : `<${tag}${attrs}>`;
-  }
-  out += escapeText(source.slice(last));
-  return out.trim().slice(0, 12000);
+  return sanitizeProfileHtml(input);
 }
 
 /**
  * Does this profile text contain markup we can actually render?
  *
- * Only tags from the allowed set count, so someone typing "i <3 this" keeps a
- * plain-text paragraph instead of being treated as HTML.
+ * Only tags from the supported set count, so someone typing "i <3 this" keeps
+ * a plain-text paragraph instead of being treated as HTML.
  */
 export function hasHtmlMarkup(input: unknown): boolean {
-  if (typeof input !== "string") return false;
-  const tagRe = /<\s*\/?\s*([a-zA-Z][a-zA-Z0-9]*)/g;
-  let match: RegExpExecArray | null;
-  while ((match = tagRe.exec(input))) {
-    if (HTML_ALLOWED_TAGS.has(match[1].toLowerCase())) return true;
-  }
-  return false;
+  return hasProfileHtml(input);
 }
 
 /**
@@ -3338,13 +3114,33 @@ export function sanitizeProfileText(input: unknown): string {
   return sanitizeCustomHtml(withBreaks);
 }
 
+/**
+ * The full stylesheet for a profile: generated theme rules, then the member's
+ * own CSS, then a reduced-motion guard that also covers their animations.
+ *
+ * `@import` is hoisted to the very top — CSS ignores an import that arrives
+ * after a rule, and the generated theme rules always come first.
+ */
+export function buildThemeReport(
+  settings: ThemeSettings,
+  customCss?: string,
+): { css: string; issues: ReturnType<typeof compileProfileCss>["issues"] } {
+  const generated = buildCss(settings);
+  const compiled = compileProfileCss(customCss ?? settings.advancedCss ?? "");
+  const parts = [
+    ...compiled.imports,
+    generated,
+    compiled.css,
+    `@media (prefers-reduced-motion: reduce) { .ms-profile *, .ms-profile *::before, .ms-profile *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }`,
+  ].filter(Boolean);
+  return { css: parts.join("\n"), issues: compiled.issues };
+}
+
 export function buildThemeCss(
   settings: ThemeSettings,
   customCss?: string,
 ): string {
-  const generated = buildCss(settings);
-  const custom = sanitizeScopedCss(customCss ?? settings.advancedCss ?? "");
-  return custom ? `${generated}\n${custom}` : generated;
+  return buildThemeReport(settings, customCss).css;
 }
 
 export function normalizeSettings(input: unknown): ThemeSettings {
@@ -3450,6 +3246,11 @@ export function normalizeSettings(input: unknown): ThemeSettings {
     ...SECTION_KEYS.filter((key) => !order.includes(key)),
   ];
   merged.layout.columns = merged.layout.columns === 1 ? 1 : 2;
+  merged.layout.customHtmlPosition = (["top", "left", "bottom"] as const).includes(
+    merged.layout.customHtmlPosition as "top",
+  )
+    ? merged.layout.customHtmlPosition
+    : "bottom";
   merged.layout.sizes = normalizeBoxSizes(
     (merged.layout as { sizes?: unknown }).sizes,
   );
@@ -3503,8 +3304,8 @@ export function normalizeSettings(input: unknown): ThemeSettings {
       : "",
     glow: rawDesign.glow === true,
   };
-  merged.advancedCss = sanitizeScopedCss(String(merged.advancedCss ?? ""));
-  merged.customHtml = sanitizeCustomHtml(merged.customHtml);
+  merged.advancedCss = sanitizeProfileCss(String(merged.advancedCss ?? ""));
+  merged.customHtml = sanitizeProfileHtml(merged.customHtml);
   merged.version = 1;
   return merged;
 }
