@@ -2,6 +2,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ProfileBoard, type BoardProfile } from "@/components/ProfileBoard";
 import { ProfileCodeStudio, type CodeTab, type ProfileAssetRow } from "@/components/ProfileCodeStudio";
+import { ProfileImporter, type AppliedCode } from "@/components/ProfileImporter";
 import { ThemeGallery } from "@/components/ThemeGallery";
 import {
   Box,
@@ -374,10 +375,26 @@ export default function Editor() {
   } | null>(null);
   const [cssText, setCssText] = useState("");
   const [htmlText, setHtmlText] = useState("");
+  const [jsText, setJsText] = useState("");
   const [codeTab, setCodeTab] = useState<CodeTab>("css");
   // code is compiled into the preview a beat after typing stops, so a long
   // stylesheet never makes the editor feel sticky
-  const [previewCode, setPreviewCode] = useState({ html: "", css: "" });
+  const [previewCode, setPreviewCode] = useState({ html: "", css: "", js: "" });
+  // an imported design the member wants to look at without changing their
+  // published profile; cleared as soon as they apply or dismiss it
+  const [projectPreview, setProjectPreview] = useState<AppliedCode | null>(null);
+  const [importerOpen, setImporterOpen] = useState(false);
+  const [restoreReady, setRestoreReady] = useState(() => {
+    try {
+      return Boolean(
+        window.localStorage.getItem(
+          `freeretrospace:profile-restore:${profile?.handle ?? "guest"}`,
+        ),
+      );
+    } catch {
+      return false;
+    }
+  });
   const [codeUpload, setCodeUpload] = useState<{
     kind: "image" | "font";
     percent: number;
@@ -484,6 +501,7 @@ export default function Editor() {
     setDraft(base);
     setCssText(base.advancedCss);
     setHtmlText(base.customHtml ?? "");
+    setJsText(base.customJs ?? "");
     setReady(true);
     void aiStatus({})
       .then((status) => setAiOn(status.configured))
@@ -500,19 +518,24 @@ export default function Editor() {
   // until the member presses Save.
   useEffect(() => {
     const timer = window.setTimeout(
-      () => setPreviewCode({ html: htmlText, css: cssText }),
+      () => setPreviewCode({ html: htmlText, css: cssText, js: jsText }),
       220,
     );
     return () => window.clearTimeout(timer);
-  }, [htmlText, cssText]);
+  }, [htmlText, cssText, jsText]);
 
-  const previewSettings = useMemo<ThemeSettings>(
-    () => ({ ...draft, customHtml: previewCode.html, advancedCss: previewCode.css }),
-    [draft, previewCode],
-  );
+  const previewSettings = useMemo<ThemeSettings>(() => {
+    const code = projectPreview ?? previewCode;
+    return {
+      ...draft,
+      customHtml: code.html,
+      advancedCss: code.css,
+      customJs: code.js,
+    };
+  }, [draft, previewCode, projectPreview]);
   const css = useMemo(
-    () => buildThemeCss(previewSettings, previewCode.css),
-    [previewSettings, previewCode],
+    () => buildThemeCss(previewSettings, previewSettings.advancedCss),
+    [previewSettings],
   );
 
   useEffect(() => {
@@ -674,6 +697,8 @@ export default function Editor() {
     setDraft(previous);
     setCssText(previous.advancedCss);
     setHtmlText(previous.customHtml ?? "");
+    setJsText(previous.customJs ?? "");
+    setProjectPreview(null);
   }
 
   function redo() {
@@ -684,6 +709,8 @@ export default function Editor() {
     setDraft(next);
     setCssText(next.advancedCss);
     setHtmlText(next.customHtml ?? "");
+    setJsText(next.customJs ?? "");
+    setProjectPreview(null);
   }
 
   function selectPart(part: string) {
@@ -840,7 +867,11 @@ export default function Editor() {
             ? { ...draft, banner: { ...draft.banner, title: edit.value } }
             : { ...draft, customHtml: edit.value };
         await saveTheme({
-          settings: { ...next, customHtml: edit.target.field === "customHtml" ? edit.value : htmlText },
+          settings: {
+            ...next,
+            customHtml: edit.target.field === "customHtml" ? edit.value : htmlText,
+            customJs: jsText,
+          },
           customCss: cssText,
         });
         if (edit.target.field === "customHtml") setHtmlText(edit.value);
@@ -880,6 +911,7 @@ export default function Editor() {
         setDraft(normalizeSettings(result.settings));
         setCssText(result.settings.advancedCss ?? "");
         setHtmlText(result.settings.customHtml ?? "");
+        setJsText(result.settings.customJs ?? jsText);
         setThemeName(result.name);
         setThemeDescription(result.description);
         setThemeCategory(result.category);
@@ -892,6 +924,7 @@ export default function Editor() {
           setFuture([]);
           setDraft(normalizeSettings(result.settings));
           setHtmlText(result.settings.customHtml ?? "");
+          setJsText(result.settings.customJs ?? jsText);
           if (mode === "code") setCssText(result.settings.advancedCss ?? "");
         }
         setChat((current) => [
@@ -1003,8 +1036,9 @@ export default function Editor() {
 
   /** Saves a private draft. Never publishes without a second, explicit click. */
   function saveDraft() {
+    const settings = settingsWithCode();
     void run(async () => {
-      const imageRefs = collectImageRefs(draft);
+      const imageRefs = collectImageRefs(settings);
       if (themeParam && themeDoc?.isOwner) {
         await updateTheme({
           themeId: themeParam as Id<"themes">,
@@ -1016,7 +1050,7 @@ export default function Editor() {
             .map((tag) => tag.trim())
             .filter(Boolean)
             .slice(0, 6),
-          settings: { ...draft, customHtml: htmlText },
+          settings,
           customCss: cssText,
           publish: false,
           note: "Saved as a draft",
@@ -1035,7 +1069,7 @@ export default function Editor() {
           .map((tag) => tag.trim())
           .filter(Boolean)
           .slice(0, 6),
-        settings: { ...draft, customHtml: htmlText },
+        settings,
         customCss: cssText,
         publish: false,
         imageRefs,
@@ -1295,22 +1329,177 @@ export default function Editor() {
     }, `“${asset.name}” deleted from your asset shelf.`);
   }
 
+  /** The saved layout plus the code currently in the three editors. */
+  function settingsWithCode(settings: ThemeSettings = draft): ThemeSettings {
+    return {
+      ...settings,
+      customHtml: htmlText,
+      advancedCss: cssText,
+      customJs: jsText,
+    };
+  }
+
   function saveProfile() {
+    const settings = settingsWithCode();
+    setProjectPreview(null);
     void run(async () => {
-      await saveTheme({
-        settings: { ...draft, customHtml: htmlText },
-        customCss: cssText,
-      });
-      setDraft((current) =>
-        normalizeSettings({ ...current, customHtml: htmlText, advancedCss: cssText }),
-      );
+      await saveTheme({ settings, customCss: cssText });
+      setDraft(normalizeSettings(settings));
       setSavedAt(Date.now());
     }, "Saved. Your profile is wearing it right now.");
   }
 
-  function publishLayout() {
+  /* ------------------------- imported project files ------------------------- */
+
+  function restoreKey(): string {
+    return `freeretrospace:profile-restore:${profile?.handle ?? "guest"}`;
+  }
+
+  /**
+   * Keeps the design that was on the page before imported code replaced it.
+   * The restoration lives on this device, which is where an accidental import
+   * happens; the files themselves are saved on the profile.
+   */
+  function rememberBeforeImport() {
+    try {
+      window.localStorage.setItem(
+        restoreKey(),
+        JSON.stringify({
+          html: htmlText,
+          css: cssText,
+          js: jsText,
+          settings: draft,
+          at: Date.now(),
+        }),
+      );
+      setRestoreReady(true);
+    } catch {
+      // private mode: importing still works, there is just no local backup
+    }
+  }
+
+  function applyImported(code: AppliedCode, mode: "apply" | "editor" | "preview") {
+    if (mode === "preview") {
+      setProjectPreview(code);
+      setOk("Previewing the imported design. Nothing has been saved to your profile.");
+      return;
+    }
+    rememberBeforeImport();
+    setProjectPreview(null);
+    const settings = normalizeSettings({
+      ...draft,
+      customHtml: code.html,
+      advancedCss: code.css,
+      customJs: code.js,
+    });
+    setHistory((current) => [...current.slice(-40), draft]);
+    setFuture([]);
+    setDraft(settings);
+    setHtmlText(code.html);
+    setCssText(code.css);
+    setJsText(code.js);
+    if (mode === "editor") {
+      setPanel("html");
+      setCodeTab("html");
+      setOk("Imported files opened in the editor — press Save to put the design on your profile.");
+      return;
+    }
     void run(async () => {
-      const imageRefs = collectImageRefs(draft);
+      await saveTheme({ settings, customCss: code.css });
+      setSavedAt(Date.now());
+    }, "The imported design is now on your profile.");
+  }
+
+  /** Saves the imported design as a new personal theme, optionally published. */
+  function saveImportedTheme(code: AppliedCode, publish: boolean) {
+    rememberBeforeImport();
+    const settings = normalizeSettings({
+      ...draft,
+      customHtml: code.html,
+      advancedCss: code.css,
+      customJs: code.js,
+    });
+    const tags = themeTags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    void run(async () => {
+      const id = await createTheme({
+        name: themeName || "My imported layout",
+        description:
+          themeDescription ||
+          `Imported from ${code.entry || "my own files"} — HTML, CSS and JavaScript.`,
+        category: themeCategory,
+        tags,
+        settings,
+        customCss: code.css,
+        publish,
+        imageRefs: collectImageRefs(settings),
+        imageCredits: mediaCredits,
+      });
+      setHtmlText(code.html);
+      setCssText(code.css);
+      setJsText(code.js);
+      setDraft(settings);
+      if (publish) navigate(`/themes/${id}`);
+      else navigate(`/editor?theme=${id}`);
+    }, publish
+      ? "Published to the community gallery."
+      : "Saved as a private theme you can switch back to.");
+  }
+
+  /**
+   * Opens one saved project file in its own tab. Unlike applying an imported
+   * project, this leaves the other two editors exactly as they were, so
+   * inspecting a stylesheet can never blank the member's HTML.
+   */
+  function openProfileFile(file: ProfileAssetRow) {
+    if (file.kind === "html") {
+      setHtmlText(file.content ?? "");
+      setPanel("html");
+      setCodeTab("html");
+    } else if (file.kind === "css") {
+      setCssText(file.content ?? "");
+      setPanel("css");
+      setCodeTab("css");
+    } else if (file.kind === "js") {
+      setJsText(file.content ?? "");
+      setPanel("html");
+      setCodeTab("js");
+    }
+    setProjectPreview(null);
+    setOk(
+      `“${file.path ?? file.name}” opened in the editor — press Save to apply it.`,
+    );
+  }
+
+  function restorePreviousVersion() {
+    try {
+      const raw = window.localStorage.getItem(restoreKey());
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        html?: unknown;
+        css?: unknown;
+        js?: unknown;
+        settings?: unknown;
+      };
+      if (typeof parsed.html !== "string") return;
+      setHtmlText(parsed.html);
+      setCssText(typeof parsed.css === "string" ? parsed.css : "");
+      setJsText(typeof parsed.js === "string" ? parsed.js : "");
+      if (parsed.settings) setDraft(normalizeSettings(parsed.settings));
+      setProjectPreview(null);
+      setOk("The previous design is back in the editor — press Save to keep it.");
+    } catch {
+      setError("That backup could not be read in this browser.");
+    }
+  }
+
+  function publishLayout() {
+    const settings = settingsWithCode();
+    void run(async () => {
+      const imageRefs = collectImageRefs(settings);
       if (themeParam && themeDoc?.isOwner) {
         await updateTheme({
           themeId: themeParam as Id<"themes">,
@@ -1318,7 +1507,7 @@ export default function Editor() {
           description: themeDescription,
           category: themeCategory,
           tags: themeTags.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 6),
-          settings: { ...draft, customHtml: htmlText },
+          settings,
           customCss: cssText,
           publish: true,
           note: "Saved and published from the editor",
@@ -1333,7 +1522,7 @@ export default function Editor() {
         description: themeDescription,
         category: themeCategory,
         tags: themeTags.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 6),
-        settings: { ...draft, customHtml: htmlText },
+        settings,
         customCss: cssText,
         publish: true,
         imageRefs,
@@ -1412,6 +1601,27 @@ export default function Editor() {
           </Btn>
         </span>
       </div>
+      {projectPreview ? (
+        <div className="editor-import-preview">
+          <span>
+            Previewing an imported design — your published profile has not
+            changed.
+          </span>
+          <span style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+            <Btn
+              small
+              variant="primary"
+              disabled={busy}
+              onClick={() => applyImported(projectPreview, "apply")}
+            >
+              use as my profile
+            </Btn>
+            <Btn small onClick={() => setProjectPreview(null)}>
+              discard preview
+            </Btn>
+          </span>
+        </div>
+      ) : null}
       {textEdit ? (
         <TextEditBar
           draft={textEdit}
@@ -1583,6 +1793,8 @@ export default function Editor() {
                     setDraft(defaultSettings());
                     setCssText("");
                     setHtmlText("");
+                    setJsText("");
+                    setProjectPreview(null);
                     setHistory((current) => [...current, draft]);
                   }, "Back to the classic default.")
                 }
@@ -3321,8 +3533,11 @@ export default function Editor() {
             <ProfileCodeStudio
               html={htmlText}
               css={cssText}
+              js={jsText}
               onHtmlChange={setHtmlText}
               onCssChange={setCssText}
+              onJsChange={setJsText}
+              onOpenImporter={() => setImporterOpen(true)}
               tab={codeTab}
               onTabChange={(next) => {
                 setCodeTab(next);
@@ -3341,8 +3556,14 @@ export default function Editor() {
               onResetCode={() => {
                 setHtmlText("");
                 setCssText("");
+                setJsText("");
                 setDraft((current) =>
-                  normalizeSettings({ ...current, customHtml: "", advancedCss: "" }),
+                  normalizeSettings({
+                    ...current,
+                    customHtml: "",
+                    advancedCss: "",
+                    customJs: "",
+                  }),
                 );
                 setOk("Custom code removed from the editor — press Save to apply it.");
               }}
@@ -3384,6 +3605,8 @@ export default function Editor() {
                   setDraft(defaultSettings());
                   setCssText("");
                   setHtmlText("");
+                  setJsText("");
+                  setProjectPreview(null);
                 }, "Reset to the classic default.");
               }
             }}
@@ -3465,6 +3688,9 @@ export default function Editor() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          <Btn small variant="primary" onClick={() => setImporterOpen(true)}>
+            Import code files
+          </Btn>
           <BtnLink to="/learn" small>
             Learning centre
           </BtnLink>
@@ -3516,6 +3742,24 @@ export default function Editor() {
         </div>
         <div style={{ flex: "1 1 560px", minWidth: 0 }}>{preview}</div>
       </div>
+
+      <ProfileImporter
+        open={importerOpen}
+        onClose={() => setImporterOpen(false)}
+        onApply={(code) => applyImported(code, "apply")}
+        onOpenInEditor={(code) => applyImported(code, "editor")}
+        onOpenFile={openProfileFile}
+        onPreview={(code) => applyImported(code, "preview")}
+        onSaveTheme={(code) => saveImportedTheme(code, false)}
+        onPublishTheme={(code) => saveImportedTheme(code, true)}
+        onRestore={restorePreviousVersion}
+        hasBackup={restoreReady}
+        handle={profile?.handle}
+        onNotice={(message) => {
+          setError(null);
+          setOk(message);
+        }}
+      />
 
       <Box title="Stuck?">
         <p style={{ marginTop: 0 }}>

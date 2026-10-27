@@ -346,18 +346,38 @@ const schema = defineSchema(
      * Convex storage URL, so it stays valid after publishing, refreshing and
      * opening the profile on another device. Deleting the row also deletes the
      * stored file.
+     *
+     * The same shelf stores imported project files (`html`, `css`, `js`). Those
+     * keep their text in `content` (bounded by the mutations in
+     * convex/profileAssets.ts) and a project-relative `path`, so a project's
+     * HTML can link to its stylesheet and images by the names it was written
+     * with. `entry` marks the HTML file that is the profile's entry point.
      */
     profileAssets: defineTable({
       profileId: v.id("profiles"),
-      kind: v.union(v.literal("image"), v.literal("font")),
+      kind: v.union(
+        v.literal("image"),
+        v.literal("font"),
+        v.literal("html"),
+        v.literal("css"),
+        v.literal("js"),
+      ),
       url: v.string(),
       storageId: v.optional(v.id("_storage")),
       name: v.string(),
+      // path inside the member's project, e.g. "index.html" or "img/tile.gif"
+      path: v.optional(v.string()),
+      // text of an imported html/css/js file; pictures and fonts use `url`
+      content: v.optional(v.string()),
+      size: v.optional(v.number()),
+      // the imported HTML document a project starts from
+      entry: v.optional(v.boolean()),
       // measured in the browser before upload; lets the editor show the
       // picture's real dimensions and write them into <img> markup
       width: v.optional(v.number()),
       height: v.optional(v.number()),
       createdAt: v.number(),
+      updatedAt: v.optional(v.number()),
     }).index("by_profile", ["profileId", "createdAt"]),
 
     /* ---------------------------------------------------------------- */

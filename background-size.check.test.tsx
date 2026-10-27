@@ -287,9 +287,9 @@ test("the editor shows the size section, sliders and reset control", async () =>
   expect(source).toMatch(/width: stock\.width/);
   expect(source).toMatch(/posX: stock\.posX/);
 
-  // the preview is compiled from the draft (plus the live code editor), so
-  // every slider tick repaints it
-  expect(source).toContain("buildThemeCss(previewSettings, previewCode.css)");
+  // the preview is compiled from the draft (plus the live code editor, or an
+  // imported design being previewed), so every slider tick repaints it
+  expect(source).toContain("buildThemeCss(previewSettings, previewSettings.advancedCss)");
   expect(source).toMatch(/previewSettings = useMemo[\s\S]{0,180}\.\.\.draft/);
   expect(source).toMatch(/<ProfileBoard[\s\S]{0,600}css=\{css\}/);
 });

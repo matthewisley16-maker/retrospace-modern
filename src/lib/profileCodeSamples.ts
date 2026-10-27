@@ -18,6 +18,8 @@ export type CodeSnippet = {
   description: string;
   html?: string;
   css?: string;
+  /** optional script; inserted into the JavaScript tab */
+  js?: string;
 };
 
 const GIF_ONE = "https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif";
@@ -394,5 +396,13 @@ export const CODE_SNIPPETS: CodeSnippet[] = [
     description: "A responsive grid of clickable pictures.",
     html: `<div class="gallery">\n  <a href="https://example.com" target="_blank"><img src="${GIF_ONE}" alt="picture 1" /></a>\n  <a href="https://example.com" target="_blank"><img src="${GIF_TWO}" alt="picture 2" /></a>\n  <img src="${GIF_ONE}" alt="picture 3" />\n</div>`,
     css: `.gallery {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));\n  gap: 6px;\n}\n\n.gallery img {\n  width: 100%;\n  height: auto;\n  border: 2px solid #fff;\n  box-shadow: 2px 2px 0 #000;\n}`,
+  },
+  {
+    id: "js-tabs",
+    label: "Scripted tabs",
+    description: "A small tab strip driven by the profile's JavaScript tab.",
+    html: `<div class="jstab-strip">\n  <button type="button" class="jstab" data-tab="one">one</button>\n  <button type="button" class="jstab" data-tab="two">two</button>\n</div>\n<div class="jstab-panel" id="jstab-one">first panel</div>\n<div class="jstab-panel" id="jstab-two" hidden>second panel</div>`,
+    css: `.jstab-strip { display: flex; gap: 4px; }\n\n.jstab {\n  border: 1px solid #ff2fb5;\n  background: #1b0b2b;\n  color: #fff;\n  cursor: pointer;\n  padding: 3px 8px;\n}\n\n.jstab-panel {\n  margin-top: 6px;\n  padding: 8px;\n  border: 1px solid #ff2fb5;\n}`,
+    js: `document.querySelectorAll(".jstab").forEach((button) => {\n  button.addEventListener("click", () => {\n    document.querySelectorAll(".jstab-panel").forEach((panel) => {\n      panel.hidden = panel.id !== "jstab-" + button.dataset.tab;\n    });\n  });\n});`,
   },
 ];

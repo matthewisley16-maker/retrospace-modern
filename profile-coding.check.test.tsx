@@ -419,7 +419,9 @@ test("the code editor has the expected real editor affordances", async () => {
 test("asset uploads are persistent, owned and deletable", async () => {
   const schema = await fs.readFile("src/convex/schema.ts", "utf8");
   expect(schema).toContain("profileAssets: defineTable");
-  expect(schema).toContain('v.union(v.literal("image"), v.literal("font"))');
+  // pictures and fonts stay on the same shelf, which now also holds imported code
+  expect(schema).toContain('v.literal("image"),');
+  expect(schema).toContain('v.literal("font"),');
   const assets = await fs.readFile("src/convex/profileAssets.ts", "utf8");
   expect(assets).toContain("export const list");
   expect(assets).toContain("export const register");

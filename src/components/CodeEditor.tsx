@@ -20,7 +20,7 @@ export type CodeEditorHandle = {
 export type CodeEditorProps = {
   value: string;
   onChange: (value: string) => void;
-  language: "html" | "css";
+  language: "html" | "css" | "js";
   label: string;
   placeholder?: string;
   rows?: number;
@@ -104,6 +104,37 @@ function tokenizeHtmlOnly(code: string): string {
   return out;
 }
 
+const JS_KEYWORDS =
+  "async|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|export|extends|false|finally|for|from|function|if|import|in|instanceof|let|new|null|of|return|static|super|switch|this|throw|true|try|typeof|undefined|var|void|while|yield|document|window|navigator|setTimeout|setInterval|requestAnimationFrame|querySelector|querySelectorAll|addEventListener|classList|dataset|innerHTML|textContent";
+
+/** JavaScript: comments, strings, template literals, keywords and numbers. */
+function tokenizeJs(code: string): string {
+  const pattern = new RegExp(
+    "(//[^\\n]*|/\\*[\\s\\S]*?\\*/)" +
+      "|(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`(?:[^`\\\\]|\\\\.)*`)" +
+      `|\\b(${JS_KEYWORDS})\\b` +
+      "|(\\b\\d+(?:\\.\\d+)?\\b)" +
+      "|([{}()\\[\\];,.=+\\-*/<>!&|?:])",
+    "g",
+  );
+  let out = "";
+  let last = 0;
+  for (const match of code.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    out += escapeHtml(code.slice(last, index));
+    last = index + match[0].length;
+    let className = "code-token-plain";
+    if (match[1]) className = "code-token-comment";
+    else if (match[2]) className = "code-token-string";
+    else if (match[3]) className = "code-token-keyword";
+    else if (match[4]) className = "code-token-number";
+    else if (match[5]) className = "code-token-punct";
+    out += `<span class="${className}">${escapeHtml(match[0])}</span>`;
+  }
+  out += escapeHtml(code.slice(last));
+  return out;
+}
+
 /** HTML plus the CSS inside its <style> blocks, each in its own colours. */
 function tokenizeHtml(code: string): string {
   const blocks = /<style\b[^>]*>[\s\S]*?<\/style\s*>/gi;
@@ -169,7 +200,15 @@ const CSS_VALUES = [
   "radial-gradient(", "url(\"", "1fr", "100%",
 ];
 
-function completePool(language: "html" | "css", before: string): string[] {
+const JS_WORDS = [
+  "addEventListener", "appendChild", "classList", "createElement", "dataset",
+  "document", "forEach", "getAttribute", "getElementById", "innerHTML",
+  "insertAdjacentHTML", "querySelector", "querySelectorAll", "setAttribute",
+  "setTimeout", "style", "textContent", "toggle", "window",
+];
+
+function completePool(language: "html" | "css" | "js", before: string): string[] {
+  if (language === "js") return JS_WORDS;
   if (language === "html") {
     const lastOpen = before.lastIndexOf("<");
     const lastClose = before.lastIndexOf(">");
@@ -188,6 +227,32 @@ function tidyCss(code: string): string {
       const trimmed = line.trim();
       if (!trimmed) return "";
       if (trimmed.startsWith("}")) depth = Math.max(0, depth - 1);
+      const out = `${"  ".repeat(depth)}${trimmed}`;
+      const opens = (trimmed.match(/{/g) ?? []).length;
+      const closes = (trimmed.match(/}/g) ?? []).length;
+      depth = Math.max(0, depth + opens - closes);
+      return out;
+    })
+    .join("\n");
+}
+
+function tidyJs(code: string): string {
+  let depth = 0;
+  let inBlockComment = false;
+  return code
+    .split("\n")
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return "";
+      if (inBlockComment) {
+        if (trimmed.includes("*/")) inBlockComment = false;
+        return `${"  ".repeat(depth)}${trimmed}`;
+      }
+      if (trimmed.startsWith("/*")) {
+        if (!trimmed.includes("*/") && !trimmed.includes("//")) inBlockComment = true;
+        return `${"  ".repeat(depth)}${trimmed}`;
+      }
+      if (/^[})]/.test(trimmed)) depth = Math.max(0, depth - 1);
       const out = `${"  ".repeat(depth)}${trimmed}`;
       const opens = (trimmed.match(/{/g) ?? []).length;
       const closes = (trimmed.match(/}/g) ?? []).length;
@@ -249,7 +314,12 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     const [suggestionPrefix, setSuggestionPrefix] = useState("");
 
     const highlighted = useMemo(
-      () => (language === "html" ? tokenizeHtml(value) : tokenizeCss(value)),
+      () =>
+        language === "html"
+          ? tokenizeHtml(value)
+          : language === "js"
+            ? tokenizeJs(value)
+            : tokenizeCss(value),
       [language, value],
     );
     const lines = useMemo(() => lineCount(value), [value]);
@@ -552,7 +622,13 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
               type="button"
               className="code-tool"
               onClick={() =>
-                remember(language === "html" ? tidyHtml(value) : tidyCss(value))
+                remember(
+                  language === "html"
+                    ? tidyHtml(value)
+                    : language === "js"
+                      ? tidyJs(value)
+                      : tidyCss(value),
+                )
               }
               title="Tidy the indentation"
             >

@@ -10,7 +10,9 @@
  *
  *  - every selector is scoped to `.ms-profile`, so a profile cannot restyle
  *    the site, the navigation or another member's page;
- *  - scripts, frames, forms and event-handler attributes never survive;
+ *  - scripts, frames, forms and event-handler attributes never survive in
+ *    HTML; a profile's own JavaScript is cleaned separately and can only run
+ *    inside the isolated frame built by lib/profileSandbox.ts;
  *  - URLs must be https (or a picture/asset this site serves), and stylesheet
  *    imports are limited to known font providers;
  *  - unsupported or removed code is reported with a line number instead of
@@ -21,8 +23,9 @@
  * the published page cannot drift apart.
  */
 
-export const PROFILE_CSS_LIMIT = 60_000;
-export const PROFILE_HTML_LIMIT = 30_000;
+export const PROFILE_CSS_LIMIT = 120_000;
+export const PROFILE_HTML_LIMIT = 60_000;
+export const PROFILE_JS_LIMIT = 80_000;
 
 const MAX_RULES = 1_500;
 const MAX_VALUE_LENGTH = 4_000;
@@ -956,14 +959,14 @@ export function inspectProfileCss(input: string): CodeIssue[] {
 
 export const PROFILE_HTML_TAGS = [
   "a", "abbr", "address", "article", "aside", "audio", "b", "bdi", "bdo",
-  "big", "blockquote", "br", "caption", "center", "cite", "code", "col",
-  "colgroup", "dd", "del", "details", "dfn", "div", "dl", "dt", "em",
-  "figcaption", "figure", "font", "footer", "h1", "h2", "h3", "h4", "h5",
-  "h6", "header", "hr", "i", "img", "ins", "kbd", "li", "main", "mark",
-  "marquee", "nav", "ol", "p", "picture", "pre", "q", "rp", "rt", "ruby",
-  "s", "samp", "section", "small", "source", "span", "strike", "strong",
-  "sub", "summary", "sup", "table", "tbody", "td", "tfoot", "th", "thead",
-  "time", "tr", "tt", "u", "ul", "var", "wbr",
+  "big", "blockquote", "br", "button", "caption", "center", "cite", "code",
+  "col", "colgroup", "dd", "del", "details", "dfn", "div", "dl", "dt",
+  "em", "figcaption", "figure", "font", "footer", "h1", "h2", "h3", "h4",
+  "h5", "h6", "header", "hr", "i", "img", "ins", "kbd", "li", "main",
+  "mark", "marquee", "nav", "ol", "p", "picture", "pre", "q", "rp", "rt",
+  "ruby", "s", "samp", "section", "small", "source", "span", "strike",
+  "strong", "sub", "summary", "sup", "table", "tbody", "td", "tfoot",
+  "th", "thead", "time", "tr", "tt", "u", "ul", "var", "wbr",
 ] as const;
 
 const HTML_ALLOWED_TAGS = new Set<string>(PROFILE_HTML_TAGS);
@@ -975,6 +978,9 @@ const GLOBAL_ATTRIBUTES = new Set([
 
 const TAG_ATTRIBUTES: Record<string, Set<string>> = {
   a: new Set(["href", "target", "rel", "name"]),
+  // A profile button is a piece of decoration or a hook for its own script;
+  // forms are not allowed, so it cannot submit anything anywhere.
+  button: new Set(["type", "disabled", "name", "value"]),
   img: new Set([
     "src", "alt", "width", "height", "loading", "decoding", "srcset", "sizes",
     "border", "hspace", "vspace", "align",
@@ -1013,7 +1019,7 @@ const TAG_ATTRIBUTES: Record<string, Set<string>> = {
 /** Tags that can execute, frame or submit something: removed with content. */
 const HTML_BANNED = [
   "script", "style", "iframe", "object", "embed", "link", "meta", "form",
-  "input", "button", "select", "textarea", "svg", "math", "base", "applet",
+  "input", "select", "textarea", "svg", "math", "base", "applet",
   "frame", "frameset", "template", "video", "canvas", "map", "noscript",
 ].join("|");
 
@@ -1341,6 +1347,108 @@ export function hasProfileHtml(input: unknown): boolean {
     if (HTML_ALLOWED_TAGS.has(match[1].toLowerCase())) return true;
   }
   return false;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Member JavaScript                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Scripts do not get the same treatment as HTML and CSS.
+ *
+ * There is no way to make arbitrary JavaScript "safe" by rewriting it, so the
+ * safety comes from where it runs: every profile document with a script is
+ * rendered inside a `sandbox="allow-scripts"` frame, which gives it an opaque
+ * origin. It cannot read this site's cookies, storage, login tokens or DOM,
+ * and the frame's policy refuses network requests, popups and form posts.
+ *
+ * What this function does is stop a script from breaking out of its own
+ * <script> element and from smuggling huge files into a profile document. Code
+ * that asks for a capability the sandbox refuses is reported by
+ * `inspectProfileJs` instead of being silently deleted, so the member learns
+ * why (for example) `fetch()` will not work.
+ */
+export function sanitizeProfileJs(input: unknown): string {
+  if (typeof input !== "string" || !input.trim()) return "";
+  return input
+    .replace(/\r\n/g, "\n")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    // a literal </script> inside the code would end the element early; the
+    // escaped form means the same thing inside a string and cannot break out
+    .replace(/<\/(script)/gi, "<\\/$1")
+    .slice(0, PROFILE_JS_LIMIT);
+}
+
+const JS_CAPABILITIES: { pattern: RegExp; message: string }[] = [
+  {
+    pattern: /\b(fetch|XMLHttpRequest|WebSocket|EventSource|importScripts)\b/,
+    message:
+      "Network requests are blocked inside a profile: fetch, XHR and sockets cannot connect. Use <img>, <audio> or a CSS background with an uploaded file instead.",
+  },
+  {
+    pattern: /\b(localStorage|sessionStorage|indexedDB|document\s*\.\s*cookie)\b/,
+    message:
+      "Browser storage and cookies are not available in the profile sandbox. Keep state in a variable while the page is open instead.",
+  },
+  {
+    pattern: /\b(window\s*\.\s*)?(parent|top|opener)\s*\./,
+    message:
+      "A profile script cannot reach the page around it (parent, top or opener). Build the interaction inside the profile instead.",
+  },
+  {
+    pattern: /\b(eval|Function)\s*\(/,
+    message:
+      "eval() and new Function() are disabled by the profile sandbox policy because they can turn data into code.",
+  },
+  {
+    pattern: /\bdocument\s*\.\s*write\b/,
+    message:
+      "document.write() would replace the whole profile document. Create elements with document.createElement instead.",
+  },
+  {
+    pattern: /\b(window\s*\.\s*)?(open|alert|confirm|prompt)\s*\(/,
+    message:
+      "Popups and browser dialogs are blocked inside a profile. Show the message in a panel on the page instead.",
+  },
+];
+
+/** Diagnostics for the JavaScript tab and imported .js files. */
+export function inspectProfileJs(input: string): CodeIssue[] {
+  if (!input || !input.trim()) return [];
+  const issues: CodeIssue[] = [];
+  const starts = lineStartsOf(input);
+  for (const capability of JS_CAPABILITIES) {
+    const pattern = new RegExp(capability.pattern.source, "g");
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(input)) && issues.length < 20) {
+      const { line, column } = positionFor(starts, match.index);
+      issues.push({
+        line,
+        column,
+        severity: "warning",
+        message: capability.message,
+      });
+      pattern.lastIndex = match.index + Math.max(1, match[0].length);
+    }
+  }
+  if (input.length > PROFILE_JS_LIMIT) {
+    issues.push({
+      line: lineStartsOf(input).length,
+      column: 1,
+      severity: "warning",
+      message: `Your script is longer than ${Math.round(PROFILE_JS_LIMIT / 1000)}k characters; the rest was not saved.`,
+    });
+  }
+  if (/<\/script/i.test(input)) {
+    issues.push({
+      line: 1,
+      column: 1,
+      severity: "warning",
+      message: "A literal </script> in the code was escaped so it cannot close the script element early.",
+    });
+  }
+  return issues.sort((a, b) => a.line - b.line || a.column - b.column);
 }
 
 /* ------------------------------------------------------------------ */

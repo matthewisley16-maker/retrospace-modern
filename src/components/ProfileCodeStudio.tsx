@@ -10,27 +10,24 @@ import {
   combineProfileCode,
   inspectProfileCss,
   inspectProfileHtml,
+  inspectProfileJs,
   splitCombinedCode,
 } from "@/convex/lib/profileCode";
+import type { ProfileFileRow } from "@/lib/profileFiles";
 import { useMemo, useRef, useState } from "react";
 
-export type ProfileAssetRow = {
-  _id: string;
-  kind: "image" | "font";
-  url: string;
-  name: string;
-  width?: number;
-  height?: number;
-  createdAt: number;
-};
+export type ProfileAssetRow = ProfileFileRow;
 
-export type CodeTab = "html" | "css" | "single";
+export type CodeTab = "html" | "css" | "js" | "single";
 
 type Props = {
   html: string;
   css: string;
+  js: string;
   onHtmlChange: (value: string) => void;
   onCssChange: (value: string) => void;
+  onJsChange: (value: string) => void;
+  onOpenImporter: () => void;
   tab: CodeTab;
   onTabChange: (tab: CodeTab) => void;
   assets: ProfileAssetRow[] | undefined;
@@ -54,15 +51,23 @@ function formatForFont(url: string): string {
   return "truetype";
 }
 
-function readBackup(key: string): { html: string; css: string; at: number } | null {
+function readBackup(
+  key: string,
+): { html: string; css: string; js?: string; at: number } | null {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { html?: unknown; css?: unknown; at?: unknown };
+    const parsed = JSON.parse(raw) as {
+      html?: unknown;
+      css?: unknown;
+      js?: unknown;
+      at?: unknown;
+    };
     if (typeof parsed.html !== "string" || typeof parsed.css !== "string") return null;
     return {
       html: parsed.html,
       css: parsed.css,
+      js: typeof parsed.js === "string" ? parsed.js : undefined,
       at: typeof parsed.at === "number" ? parsed.at : 0,
     };
   } catch {
@@ -78,8 +83,11 @@ function readBackup(key: string): { html: string; css: string; at: number } | nu
 export function ProfileCodeStudio({
   html,
   css,
+  js,
   onHtmlChange,
   onCssChange,
+  onJsChange,
+  onOpenImporter,
   tab,
   onTabChange,
   assets,
@@ -95,6 +103,7 @@ export function ProfileCodeStudio({
 }: Props) {
   const htmlEditor = useRef<CodeEditorHandle>(null);
   const cssEditor = useRef<CodeEditorHandle>(null);
+  const jsEditor = useRef<CodeEditorHandle>(null);
   const singleEditor = useRef<CodeEditorHandle>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const fontInput = useRef<HTMLInputElement>(null);
@@ -118,9 +127,16 @@ export function ProfileCodeStudio({
     return combineProfileCode(html, css);
   }, [combinedEdit, html, css]);
   const [backup, setBackup] = useState(() => readBackup(backupKey));
+  // the shelf in this panel is for pictures and fonts; imported HTML, CSS and
+  // JS files are listed in the Profile Files manager instead
+  const mediaAssets = useMemo(
+    () => assets?.filter((asset) => asset.kind === "image" || asset.kind === "font"),
+    [assets],
+  );
 
   const htmlIssues = useMemo(() => inspectProfileHtml(html), [html]);
   const cssIssues = useMemo(() => inspectProfileCss(css), [css]);
+  const jsIssues = useMemo(() => inspectProfileJs(js), [js]);
   const singleParts = useMemo(() => splitCombinedCode(single), [single]);
   const singleIssues = useMemo(() => {
     if (!single.trim()) return [];
@@ -158,6 +174,14 @@ export function ProfileCodeStudio({
     onCssChange(css.trim() ? `${css}\n\n${snippet}` : snippet);
   }
 
+  function appendJs(snippet: string) {
+    if (tab === "js" && jsEditor.current) {
+      jsEditor.current.insert(`\n${snippet}`);
+      return;
+    }
+    onJsChange(js.trim() ? `${js}\n\n${snippet}` : snippet);
+  }
+
   function appendHtml(snippet: string) {
     if (tab === "html" && htmlEditor.current) {
       htmlEditor.current.insert(`\n${snippet}`);
@@ -180,6 +204,7 @@ export function ProfileCodeStudio({
     }
     if (snippet.html) appendHtml(snippet.html);
     if (snippet.css) appendCss(snippet.css);
+    if (snippet.js) appendJs(snippet.js);
     onNotice(
       `Inserted “${snippet.label}”${snippet.html && snippet.css ? " into both tabs" : ""}.`,
     );
@@ -226,6 +251,8 @@ export function ProfileCodeStudio({
       );
     } else if (tab === "css") {
       cssEditor.current?.insert(`\nurl("${asset.url}")`);
+    } else if (tab === "js") {
+      jsEditor.current?.insert(`\n"${asset.url}"`);
     } else {
       singleEditor.current?.insert(
         `\n<img src="${asset.url}" alt="${alt}"${dimensions} />`,
@@ -245,7 +272,7 @@ export function ProfileCodeStudio({
 
   function saveBackup() {
     try {
-      const snapshot = { html, css, at: Date.now() };
+      const snapshot = { html, css, js, at: Date.now() };
       window.localStorage.setItem(backupKey, JSON.stringify(snapshot));
       setBackup(snapshot);
       onNotice("Backup saved on this device. Restore it if a change goes wrong.");
@@ -259,6 +286,7 @@ export function ProfileCodeStudio({
     if (!window.confirm("Replace the code in the editor with your on-device backup?")) return;
     onHtmlChange(backup.html);
     onCssChange(backup.css);
+    if (typeof backup.js === "string") onJsChange(backup.js);
     setCombinedEdit({
       text: combineProfileCode(backup.html, backup.css),
       html: backup.html,
@@ -281,7 +309,13 @@ export function ProfileCodeStudio({
   const issueCount =
     tab === "single"
       ? singleIssues.length
-      : htmlIssues.length + cssIssues.length;
+      : tab === "html"
+        ? htmlIssues.length
+        : tab === "css"
+          ? cssIssues.length
+          : tab === "js"
+            ? jsIssues.length
+            : htmlIssues.length + cssIssues.length + jsIssues.length;
 
   return (
     <div className="code-studio">
@@ -291,6 +325,7 @@ export function ProfileCodeStudio({
             [
               ["html", "HTML"],
               ["css", "CSS"],
+              ["js", "JavaScript"],
               ["single", "Single file"],
             ] as [CodeTab, string][]
           ).map(([id, label]) => (
@@ -371,6 +406,29 @@ export function ProfileCodeStudio({
         </>
       ) : null}
 
+      {tab === "js" ? (
+        <>
+          <p className="retro-meta code-studio-help">
+            JavaScript runs inside an isolated profile frame: it can change the
+            profile it lives in, but it cannot read this site's login, storage
+            or other pages, and network requests, popups from code and forms
+            are blocked. Browser storage and dialogs are also unavailable;
+            report problems with a visible panel instead.
+          </p>
+          <CodeEditor
+            ref={jsEditor}
+            value={js}
+            onChange={onJsChange}
+            language="js"
+            label="Profile JavaScript"
+            rows={16}
+            issues={jsIssues}
+            meta={`${js.length.toLocaleString()} characters`}
+            placeholder={`// A tiny gallery: clicking a picture swaps the big one.\nconst big = document.querySelector("#big-pic");\ndocument.querySelectorAll(".thumb").forEach((thumb) =>\n  thumb.addEventListener("click", () => { big.src = thumb.src; })\n);`}
+          />
+        </>
+      ) : null}
+
       {tab === "single" ? (
         <>
           <p className="retro-meta code-studio-help">
@@ -398,6 +456,9 @@ export function ProfileCodeStudio({
       <div className="code-studio-actions">
         <Btn variant="primary" small onClick={onSave}>
           Save to my profile
+        </Btn>
+        <Btn small onClick={onOpenImporter} title="Upload HTML, CSS, JS, a ZIP project, pictures and fonts">
+          Import code files
         </Btn>
         <Btn small onClick={loadSample}>
           Load full sample profile
@@ -489,16 +550,16 @@ export function ProfileCodeStudio({
           />
         </div>
 
-        {assets === undefined ? (
+        {mediaAssets === undefined ? (
           <p className="retro-meta">Loading your files…</p>
-        ) : assets.length === 0 ? (
+        ) : mediaAssets.length === 0 ? (
           <p className="retro-meta">
             Nothing uploaded yet. Add a GIF background, a stamp or a font and it
             will appear here.
           </p>
         ) : (
           <div className="code-assets">
-            {assets.map((asset) => (
+            {mediaAssets.map((asset) => (
               <div key={asset._id} className="code-asset">
                 {asset.kind === "image" ? (
                   <img src={asset.url} alt="" loading="lazy" decoding="async" />
@@ -569,9 +630,12 @@ export function ProfileCodeStudio({
           </p>
           <p>
             <b>Interactions:</b> links, clickable pictures, hover effects and
-            collapsible <code>details</code> panels work without JavaScript.
-            JavaScript is not run, so anything that needs scripting (custom
-            carousels, live counters) is not available.
+            collapsible <code>details</code> panels work without JavaScript. The
+            JavaScript tab (and any <code>.js</code> file you import) runs in an
+            isolated, script-only frame, so tabs, carousels, counters and
+            click-to-reveal panels work too. The frame has no access to your
+            account, other profiles or the site itself, and cannot make network
+            requests.
           </p>
           <p>
             <b>Boundaries:</b> every selector is scoped to your profile,

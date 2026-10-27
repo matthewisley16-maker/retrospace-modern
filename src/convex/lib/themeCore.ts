@@ -4,6 +4,7 @@ import {
   hasProfileHtml,
   sanitizeProfileCss,
   sanitizeProfileHtml,
+  sanitizeProfileJs,
 } from "./profileCode";
 
 /* ------------------------------------------------------------------ */
@@ -205,6 +206,13 @@ export const themeSettingsValidator = v.object({
   }),
   advancedCss: v.string(),
   customHtml: v.string(),
+  /**
+   * Imported profile JavaScript. It never runs in this app's page: the profile
+   * renders it inside a sandboxed, opaque-origin frame (see
+   * components/ProfileSandbox.tsx), so it cannot read the member's session or
+   * reach another profile. Optional for layouts saved before it existed.
+   */
+  customJs: v.optional(v.string()),
 });
 
 export type ThemeSettings = Infer<typeof themeSettingsValidator>;
@@ -377,6 +385,9 @@ export function withMemberCode(
   }
   if (!next.customHtml.trim() && mine.customHtml.trim()) {
     next.customHtml = mine.customHtml;
+  }
+  if (!(next.customJs ?? "").trim() && (mine.customJs ?? "").trim()) {
+    next.customJs = mine.customJs;
   }
   return next;
 }
@@ -571,6 +582,7 @@ export function defaultSettings(): ThemeSettings {
     },
     advancedCss: "",
     customHtml: "",
+    customJs: "",
   };
 }
 
@@ -3306,6 +3318,7 @@ export function normalizeSettings(input: unknown): ThemeSettings {
   };
   merged.advancedCss = sanitizeProfileCss(String(merged.advancedCss ?? ""));
   merged.customHtml = sanitizeProfileHtml(merged.customHtml);
+  merged.customJs = sanitizeProfileJs(String(merged.customJs ?? ""));
   merged.version = 1;
   return merged;
 }

@@ -8,6 +8,8 @@ import {
   type ThemeSettings,
 } from "@/convex/lib/themeCore";
 import { boxSizeStyle } from "@/lib/boxResize";
+import { ProfileSandbox } from "@/components/ProfileSandbox";
+import { sanitizeProfileJs } from "@/convex/lib/profileCode";
 import { ResizeHandles } from "@/components/ResizeHandles";
 import { initialsOf, sceneLabel, timeAgo } from "@/lib/format";
 import { pixelDecorFor } from "@/lib/pixelDecor";
@@ -688,9 +690,10 @@ export function ProfileBoard({
   });
 
   const customHtml = sanitizeCustomHtml(settings.customHtml);
+  const customJs = sanitizeProfileJs(settings.customJs ?? "");
   // old saved layouts predate the placement option: keep their box at the end
   const customPlacement = settings.layout.customHtmlPosition ?? "bottom";
-  const customBox = customHtml ? (
+  const customBox = customHtml || customJs ? (
     <div
       id="ms-customHtml"
       className={`ms-box${onResizeBox ? " ms-box-resizable" : ""}${
@@ -699,12 +702,27 @@ export function ProfileBoard({
       style={boxSizeStyle(settings.layout.sizes?.customHtml)}
     >
       <div className="ms-box-header">My own HTML</div>
-      {/* a div, not a span: member HTML is allowed to contain blocks */}
-      {textSpan(
-        { kind: "layout", field: "customHtml" },
-        <div dangerouslySetInnerHTML={{ __html: customHtml }} />,
-        "ms-box-body ms-custom-html",
-        "div",
+      {/* A profile with a script renders in an isolated frame, because a
+          script may only run where it cannot reach this app. Profiles without
+          one keep the inline rendering (and click-to-edit). */}
+      {customJs.trim() ? (
+        <div className="ms-box-body ms-custom-html">
+          <ProfileSandbox
+            html={customHtml}
+            css={settings.advancedCss}
+            js={customJs}
+            title="My profile"
+            minHeight={160}
+          />
+        </div>
+      ) : (
+        /* a div, not a span: member HTML is allowed to contain blocks */
+        textSpan(
+          { kind: "layout", field: "customHtml" },
+          <div dangerouslySetInnerHTML={{ __html: customHtml }} />,
+          "ms-box-body ms-custom-html",
+          "div",
+        )
       )}
       {handlesFor("customHtml", "My own HTML")}
     </div>
